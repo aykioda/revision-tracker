@@ -126,4 +126,5 @@ If you set an exam date, no revision is scheduled later than the week before it.
 - Changes are saved with Obsidian's frontmatter API, retried up to three times to cope with sync delays such as iCloud.
 - Subject colours are assigned automatically from a built-in palette, in display order, and stay the same whichever grouping you pick.
 - Collapsed groups reset when Obsidian restarts.
+- Run the tests with `node --test test/*.test.js` (Node 18 or later). They cover the date, scheduling and frontmatter helpers, with a stub in place of the Obsidian API.
 - This is an early version. It has been tested against mocked data but not extensively in Obsidian itself, so check the frontmatter that lands in a note after your first few clicks.
