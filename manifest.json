@@ -1,0 +1,9 @@
+{
+  "id": "revision-tracker",
+  "name": "Revision Tracker",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "Track how long each topic is taught, then schedule revisions from RAG ratings.",
+  "author": "Akow",
+  "isDesktopOnly": false
+}
