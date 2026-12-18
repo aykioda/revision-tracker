@@ -121,10 +121,37 @@ If you set an exam date, no revision is scheduled later than the week before it.
 | Revision intervals | `1,2,4,8,12` | Weeks between revisions, one value per stage. |
 | Exam date | empty | Optional, `YYYY-MM-DD`. |
 
+## Practice inside Obsidian
+
+Run **Open practice** (or click the pencil ribbon icon) to practise in a main tab. It uses the same question generators as the web page, stored in `practice.js` beside `main.js`; every question has fresh numbers.
+
+- Choose the level and topics at the top; your choice is remembered.
+- **Counts towards maths note** picks the topic note a practice topic is filed under, and is remembered per practice topic. Choose **Do not track** to leave the note alone.
+- After **Check**, tick the marks you earned. Under any lost mark you can pick an error type and add a note.
+- The question is saved when you press **Next question** (or close the tab): marks and errors go to Habit Radar (untick **Log to Habit Radar** to skip), and the question counts towards the weekly rule below.
+
+Install note: copy `practice.js` along with `main.js`, `styles.css` and `manifest.json`.
+
+## Practice page integration
+
+The A-level practice page lets you note why each mark was lost (knowledge, wrong term, method error, misread or timing, plus an optional note) and collects every checked question in a Revision log. Press **Send to Revision Tracker** to open Obsidian with the session, or **Copy** and run the command **Import practice session** (paste the text into the box).
+
+A dialog then lists the practice topics from the session. Pick the note each one belongs to (your choice is remembered; first-time guesses are only suggestions) and import.
+
+- **Habit Radar:** if the plugin is enabled, the marks scored and completed go to today's revision score (when Habit Radar's revision score is switched on) and every error noted is added to that subject's `error log.md`, using Habit Radar's own table and mistake types.
+- **Weekly rule:** when more than 10 practice questions have been imported for a topic in one week, that week is logged as revised on the topic, using the topic's latest RAG rating (the default rating setting if it has none). A week that already has a revision entry is left alone.
+- **No double counting:** each question is remembered once imported, so sending an enlarged log again only adds the new questions.
+
+| Setting | Default | Description |
+|---|---|---|
+| Practice subject | `maths` | Subject folder the practice questions are filed under. |
+| Practice questions per week | `10` | Imported questions needed (more than this) before the week counts as revised. |
+| Default practice rating | `A` | Rating used when a topic has no revision rating yet. |
+
 ## Notes
 
 - Changes are saved with Obsidian's frontmatter API, retried up to three times to cope with sync delays such as iCloud.
 - Subject colours are assigned automatically from a built-in palette, in display order, and stay the same whichever grouping you pick.
 - Collapsed groups reset when Obsidian restarts.
-- Run the tests with `node --test test/*.test.js` (Node 18 or later). They cover the date, scheduling and frontmatter helpers, with a stub in place of the Obsidian API.
+- Run the tests with `node --test test/*.test.js` (Node 18 or later). They cover the date, scheduling and frontmatter helpers, the practice import, and every question generator in `practice.js` (each answer must be accepted as shown, to 3 s.f. and with its unit), with a stub in place of the Obsidian API.
 - This is an early version. It has been tested against mocked data but not extensively in Obsidian itself, so check the frontmatter that lands in a note after your first few clicks.
