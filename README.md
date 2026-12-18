@@ -46,7 +46,7 @@ Any date you type is snapped to the Monday of its week. Nothing is written to a 
 
 ## Using the grid
 
-Each row is a topic and each column is a week. The grid is centred and stretches to fill the tab up to a readable maximum width, then scrolls sideways if the tab is too narrow. The window shows the last 20 weeks plus next week.
+Each row is a topic and each column is a week. The grid is centred and stretches to fill the tab up to a readable maximum width, then scrolls sideways if the tab is too narrow. The window ends at next week and shows 20 columns by default (18 past weeks, this week and next week).
 
 - **Click a week cell** to toggle that week as taught. The plugin rewrites `teach` for you. Taught weeks form a bar, and the weeks between a pause and a resume show as a faded bridge.
 - **Click the status text** on the right to log a revision this week as Red, Amber or Green, undo the last revision, or open the note.
@@ -126,4 +126,5 @@ If you set an exam date, no revision is scheduled later than the week before it.
 - Changes are saved with Obsidian's frontmatter API, retried up to three times to cope with sync delays such as iCloud.
 - Subject colours are assigned automatically from a built-in palette, in display order, and stay the same whichever grouping you pick.
 - Collapsed groups reset when Obsidian restarts.
+- Run the tests with `node --test test/*.test.js` (Node 18 or later). They cover the date, scheduling and frontmatter helpers, with a stub in place of the Obsidian API.
 - This is an early version. It has been tested against mocked data but not extensively in Obsidian itself, so check the frontmatter that lands in a note after your first few clicks.

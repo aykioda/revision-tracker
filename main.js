@@ -66,10 +66,13 @@ function parseTeach(fm, thisWeek) {
   return runs;
 }
 
+const REV_RE = /^(\d{4}-\d{2}-\d{2})\s+([RAG])\s*$/i;
+const thisMonday = () => mondayOf(new Date());
+
 function parseRev(fm) {
   return toList(fm && fm.rev)
     .map((s) => {
-      const m = /^(\d{4}-\d{2}-\d{2})\s+([RAG])\s*$/i.exec(String(s).trim());
+      const m = REV_RE.exec(String(s).trim());
       return m ? { week: mondayOf(m[1]), rag: m[2].toUpperCase() } : null;
     })
     .filter(Boolean)
@@ -126,10 +129,14 @@ function cellState(date, topic) {
 }
 
 function toggleWeek(fm, key, thisWeek) {
-  const set = weekSet(parseTeach(fm, thisWeek));
+  const runs = parseTeach(fm, thisWeek);
+  const open = toList(fm && fm.teach).map(mondayOf).filter(Boolean).length % 2 === 1;
+  const openEnd = open ? fmt(runs[runs.length - 1][1]) : null;
+  const set = weekSet(runs);
   if (set.has(key)) set.delete(key);
   else set.add(key);
   const list = encodeTeach(set);
+  if (open && key !== openEnd && list[list.length - 1] === openEnd) list.pop();
   if (list.length) fm.teach = list;
   else delete fm.teach;
 }
@@ -147,8 +154,19 @@ function addRev(fm, key, rag) {
 }
 
 function dropRev(fm) {
-  const list = toList(fm.rev).map(String).sort();
-  list.pop();
+  const list = toList(fm.rev).map(String);
+  let at = -1;
+  let latest = null;
+  list.forEach((x, i) => {
+    const m = REV_RE.exec(x.trim());
+    const week = m && mondayOf(m[1]);
+    if (week && (!latest || week >= latest)) {
+      latest = week;
+      at = i;
+    }
+  });
+  if (at < 0) return;
+  list.splice(at, 1);
   if (list.length) fm.rev = list;
   else delete fm.rev;
 }
@@ -348,6 +366,7 @@ class TrackerView extends ItemView {
     this.plugin = plugin;
     this.timer = null;
     this.scroller = null;
+    this.week = null;
   }
 
   getViewType() {
@@ -366,6 +385,9 @@ class TrackerView extends ItemView {
     const { vault, metadataCache } = this.plugin.app;
     this.registerEvent(metadataCache.on("changed", (f) => this.plugin.inScope(f.path) && this.refresh()));
     for (const ev of ["rename", "delete", "create"]) this.registerEvent(vault.on(ev, () => this.refresh()));
+    const checkWeek = () => this.week && this.week !== fmt(thisMonday()) && this.draw();
+    this.registerDomEvent(window, "focus", checkWeek);
+    this.registerInterval(window.setInterval(checkWeek, 60000));
     this.draw();
   }
 
@@ -386,8 +408,9 @@ class TrackerView extends ItemView {
     el.addClass("rt-root");
     const wrap = el.createDiv({ cls: "rt-wrap" });
 
-    const thisWeek = mondayOf(new Date());
+    const thisWeek = thisMonday();
     const thisKey = fmt(thisWeek);
+    this.week = thisKey;
     const n = Math.max(1, Math.min(104, Number(plugin.settings.weeksToShow) || 20));
     const first = addWeeks(thisWeek, 2 - n);
     const weeks = Array.from({ length: n }, (_, i) => addWeeks(first, i));
@@ -513,7 +536,7 @@ class TrackerView extends ItemView {
         save();
       });
     bar.createDiv({ cls: "rt-spacer" });
-    new ButtonComponent(bar).setButtonText("Add test").setIcon("plus").onClick(() => this.plugin.openTestModal({}));
+    new ButtonComponent(bar).setButtonText("Add test").onClick(() => this.plugin.openTestModal({}));
   }
 
   weekMenu(evt, key) {
@@ -582,7 +605,7 @@ class TrackerView extends ItemView {
       if (key === dueKey) cls.push(t.sched.offset < 0 ? "overdue" : "due");
       const cell = row.createDiv({ cls });
       if (revMap.has(key)) cell.dataset.rag = revMap.get(key);
-      cell.onclick = () => writeFm(this.plugin.app, t.file, (fm) => toggleWeek(fm, key, thisWeek));
+      cell.onclick = () => writeFm(this.plugin.app, t.file, (fm) => toggleWeek(fm, key, thisMonday()));
       cell.oncontextmenu = (e) => {
         e.preventDefault();
         this.weekMenu(e, key);
@@ -594,11 +617,12 @@ class TrackerView extends ItemView {
     status.createSpan({ cls: "rt-count", text: t.set.size ? `${t.set.size}w` : "" });
     const lab = statusLabel(t);
     status.createSpan({ cls: ["rt-state", lab.cls], text: lab.text });
-    status.onclick = (evt) => this.menu(evt, t, thisKey);
+    status.onclick = (evt) => this.menu(evt, t);
   }
 
-  menu(evt, t, thisKey) {
+  menu(evt, t) {
     const app = this.plugin.app;
+    const thisKey = fmt(thisMonday());
     const m = new Menu();
     for (const r of ["R", "A", "G"]) {
       m.addItem((i) =>
