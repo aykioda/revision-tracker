@@ -671,7 +671,7 @@ class RevisionSettings extends PluginSettingTab {
 }
 
 /* ---------- practice import (from the A-level practice page) ---------- */
-const ERR_TYPES = ["knowledge", "wrong term", "method error", "misread", "timing"];
+const ETYPE_LABELS = [["knowledge", "Knowledge"], ["wrong term", "Wrong term"], ["method error", "Method error"], ["misread", "Misread"], ["timing", "Timing"]];
 const PRACTICE_GUESS = {
   suvat: "suvat", vt: "suvat", vert: "suvat", chase: "suvat", proj: "suvat", calc: "suvat",
   veck: "vectors", vec: "vectors", vgeo: "vectors", rel: "vectors",
@@ -700,9 +700,16 @@ function decodePractice(text) {
       k: x.k, t: String(x.t), tn: String(x.tn || x.t), q: String(x.q || ""), g: x.g, o: x.o, d: Number(x.d) || Date.now(),
       e: (Array.isArray(x.e) ? x.e : []).map((e) => ({
         p: String(e.p || ""), c: String(e.c || ""), m: String(e.m || ""),
-        ty: ERR_TYPES.includes(e.ty) ? e.ty : "", nt: String(e.nt || "").trim(),
+        ty: ETYPE_LABELS.some((t) => t[0] === e.ty) ? e.ty : "", nt: String(e.nt || "").trim(),
       })),
     }));
+}
+
+function practiceNote(notes, topicId, map) {
+  const saved = map[topicId];
+  if (saved === "") return null;
+  const guess = PRACTICE_GUESS[topicId];
+  return notes.find((n) => n.basename === saved) || notes.find((n) => guess && n.basename.toLowerCase() === guess) || null;
 }
 
 function latestRag(fm) {
@@ -744,18 +751,15 @@ class PracticeModal extends Modal {
     this.items = items;
     this.notes = notes;
     this.subject = subject;
-    const hr = plugin.app.plugins && plugin.app.plugins.plugins && plugin.app.plugins.plugins["habit-radar"];
-    this.hr = hr && typeof hr._saveRevisionScore === "function" ? hr : null;
+    this.hr = plugin.habitRadar();
     this.sendHr = !!this.hr;
     this.topics = new Map();
     for (const it of items) {
       if (!this.topics.has(it.t)) this.topics.set(it.t, { id: it.t, name: it.tn, items: [] });
       this.topics.get(it.t).items.push(it);
     }
-    const saved = plugin.settings.practice.map;
     for (const t of this.topics.values()) {
-      const guess = PRACTICE_GUESS[t.id];
-      const found = notes.find((n) => n.basename === saved[t.id]) || notes.find((n) => guess && n.basename.toLowerCase() === guess);
+      const found = practiceNote(notes, t.id, plugin.settings.practice.map);
       t.note = found ? found.path : "";
     }
   }
@@ -815,7 +819,6 @@ class PracticeModal extends Modal {
 
 /* ---------- in-Obsidian practice view ---------- */
 const PRACTICE_VIEW = "revision-tracker-practice";
-const ETYPE_LABELS = [["knowledge", "Knowledge"], ["wrong term", "Wrong term"], ["method error", "Method error"], ["misread", "Misread"], ["timing", "Timing"]];
 const escHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const stripHtml = (s) => String(s).replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
@@ -899,11 +902,7 @@ class PracticeView extends ItemView {
   }
 
   noteFor(topicId) {
-    const { notes } = this.plugin.practiceNotes();
-    const saved = this.plugin.settings.practice.map[topicId];
-    if (saved === "") return null;
-    const guess = PRACTICE_GUESS[topicId];
-    return notes.find((n) => n.basename === saved) || notes.find((n) => guess && n.basename.toLowerCase() === guess) || null;
+    return practiceNote(this.plugin.practiceNotes().notes, topicId, this.plugin.settings.practice.map);
   }
 
   async flush() {
@@ -1196,7 +1195,6 @@ class RevisionTrackerPlugin extends Plugin {
     workspace.revealLeaf(leaf);
   }
 
-
   practiceNotes() {
     const want = String(this.settings.practiceSubject || "").trim().toLowerCase();
     const src = this.sources().find((x) => x.name.toLowerCase() === want);
@@ -1221,7 +1219,7 @@ class RevisionTrackerPlugin extends Plugin {
       return;
     }
     const seen = new Set(this.settings.practice.seen);
-    items = items.filter((x) => !seen.has(x.k));
+    items = items.filter((x) => !seen.has(x.k) && seen.add(x.k));
     if (!items.length) {
       new Notice("Revision Tracker: nothing new in that practice session");
       return;
@@ -1423,4 +1421,4 @@ class RevisionTrackerPlugin extends Plugin {
 }
 
 module.exports = RevisionTrackerPlugin;
-module.exports.lib = { decodePractice, PracticeModal, PracticeView, parseCalendar, toggleHoliday, addTest, dropTest, testString, isHidden, arrange, statusGroup, parseTeach, parseRev, weekSet, encodeTeach, schedule, toggleWeek, addRev, dropRev, mondayOf, parseLadder, fmt, addWeeks };
+module.exports.lib = { decodePractice, practiceNote, parseCalendar, toggleHoliday, addTest, dropTest, testString, isHidden, arrange, statusGroup, parseTeach, parseRev, weekSet, encodeTeach, schedule, toggleWeek, addRev, dropRev, mondayOf, parseLadder, fmt, addWeeks };

@@ -153,5 +153,5 @@ A dialog then lists the practice topics from the session. Pick the note each one
 - Changes are saved with Obsidian's frontmatter API, retried up to three times to cope with sync delays such as iCloud.
 - Subject colours are assigned automatically from a built-in palette, in display order, and stay the same whichever grouping you pick.
 - Collapsed groups reset when Obsidian restarts.
-- Run the tests with `node --test test/*.test.js` (Node 18 or later). They cover the date, scheduling and frontmatter helpers, with a stub in place of the Obsidian API.
+- Run the tests with `node --test test/*.test.js` (Node 18 or later). They cover the date, scheduling and frontmatter helpers, the practice import, and every question generator in `practice.js` (each answer must be accepted as shown, to 3 s.f. and with its unit), with a stub in place of the Obsidian API.
 - This is an early version. It has been tested against mocked data but not extensively in Obsidian itself, so check the frontmatter that lands in a note after your first few clicks.

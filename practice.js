@@ -12,8 +12,6 @@ const nx=x=>n3(x,6);
 const bearing=(x,y)=>{let b=deg(Math.atan2(x,y));return (b%360+360)%360};
 const MS1='m s<sup>−1</sup>',MS2='m s<sup>−2</sup>';
 const I=s=>'<i>'+s+'</i>';
-const sb=(a,b)=>a+'<sub>'+b+'</sub>';
-const sp=(a,b)=>a+'<sup>'+b+'</sup>';
 const fr=(n,d)=>'<span class="fr"><span>'+n+'</span><span>'+d+'</span></span>';
 function vH(){const L=['<b>i</b>','<b>j</b>','<b>k</b>'];let o='';for(let i=0;i<arguments.length;i++){const v=arguments[i];if(Math.abs(v)<1e-12)continue;const a=Math.abs(v);const co=Math.abs(a-1)<1e-12?'':nx(a);o+=(o===''?(v<0?'−':''):(v<0?' − ':' + '))+co+L[i]}return o||'0'}
 const sg=(v,s)=>(v<0?' − ':' + ')+nx(Math.abs(v))+(s||'');
@@ -716,8 +714,6 @@ function genRegr(lvl){
 /* ================= PURE ================= */
 function polyStr(cs){let o='';for(let i=cs.length-1;i>=0;i--){const c=cs[i];if(!c)continue;const a=Math.abs(c);const t=i===0?nx(a):(a===1?'':nx(a))+'<i>x</i>'+(i>1?'<sup>'+i+'</sup>':'');o+=(o===''?(c<0?'−':''):(c<0?' − ':' + '))+t}return o||'0'}
 const polyEval=(cs,x)=>cs.reduceRight((s,c)=>s*x+c,0);
-const sgn=(v,t)=>(v<0?' − ':' + ')+nx(Math.abs(v))+(t||'');
-const rad=d=>d*Math.PI/180;
 
 /* ---- differentiation: tangent and normal ---- */
 function genDiffTan(lvl){
@@ -728,7 +724,7 @@ function genDiffTan(lvl){
     P('Find the gradient of the curve at <i>P</i>.',num(m),['M1 Differentiates: d<i>y</i>/d<i>x</i> = '+polyStr([c,2*b,3*a]),'A1 Substitutes <i>x</i> = '+nx(x0)+' to get '+m],{}),
     P('Find the equation of the tangent at <i>P</i> in the form <i>y</i> = <i>mx</i> + <i>c</i>. Enter <i>m</i> then <i>c</i>.',list([m,ic]),['M1 Uses <i>y</i> − '+y0+' = '+m+'(<i>x</i> − '+nx(x0)+') or equivalent','A1 <i>m</i> correct','A1 <i>c</i> correct'],{ph:'m, c'}),
     P('The normal to the curve at <i>P</i> meets the <i>x</i>-axis at <i>Q</i>. Find the <i>x</i>-coordinate of <i>Q</i>.',num(xn),['M1 Normal gradient −1/'+m+' (perpendicular gradients multiply to −1)','M1 Equation of the normal and sets <i>y</i> = 0','A1 Correct <i>x</i>-coordinate'],{})];
-  const sol=['dy/dx = '+polyStr([c,2*b,3*a])+'. At x = '+nx(x0)+': <b>'+m+'</b>.','y − '+y0+' = '+m+'(x − '+nx(x0)+'), so y = '+m+'x '+sgn(ic)+'. <b>m = '+m+', c = '+nx(ic)+'</b>.','Normal gradient = −1/'+m+'. y − '+y0+' = −(1/'+m+')(x − '+nx(x0)+'). Put y = 0: x = '+nx(x0)+' + '+m+' × '+y0+' = <b>'+nx(xn)+'</b>.'];
+  const sol=['dy/dx = '+polyStr([c,2*b,3*a])+'. At x = '+nx(x0)+': <b>'+m+'</b>.','y − '+y0+' = '+m+'(x − '+nx(x0)+'), so y = '+m+'x '+sg(ic)+'. <b>m = '+m+', c = '+nx(ic)+'</b>.','Normal gradient = −1/'+m+'. y − '+y0+' = −(1/'+m+')(x − '+nx(x0)+'). Put y = 0: x = '+nx(x0)+' + '+m+' × '+y0+' = <b>'+nx(xn)+'</b>.'];
   if(lvl==='A*'){
     parts.push(P('The tangent to the curve at another point <i>R</i> is parallel to the tangent at <i>P</i>. Find the <i>x</i>-coordinate of <i>R</i>.',num(x2),['M1 Sets d<i>y</i>/d<i>x</i> = '+m+' and forms the quadratic '+polyStr([c-m,2*b,3*a])+' = 0','M1 Uses the known root <i>x</i> = '+nx(x0)+' (factor theorem or sum of roots = −2<i>b</i>/3<i>a</i>)','A1 Correct <i>x</i>-coordinate'],{}));
     sol.push(polyStr([c-m,2*b,3*a])+' = 0 has roots whose sum is '+nx(-2*b/(3*a))+'. One root is '+nx(x0)+', so the other is <b>x = '+nx(x2)+'</b>.');
@@ -744,7 +740,7 @@ function genDiffStat(lvl){
     P('Find the <i>x</i>-coordinates of the stationary points of the curve, smaller value first.',list([x1,x2]),['M1 Differentiates: d<i>y</i>/d<i>x</i> = '+polyStr([3*x1*x2,-3*(x1+x2),3]),'M1 Sets d<i>y</i>/d<i>x</i> = 0 and solves','A1 Both values'],{ph:'x1, x2'}),
     P('Find the <i>y</i>-coordinates of the two stationary points.',list([y1,y2]),['M1 Substitutes into the equation of the curve','A1 Both values correct'],{ph:'y at x1, y at x2'}),
     P('Find the value of d²<i>y</i>/d<i>x</i>² at the smaller stationary point and state its nature.',num(f2),['M1 d²<i>y</i>/d<i>x</i>² = '+polyStr([-3*(x1+x2),6]),'A1 Value '+f2+' (negative), so a local maximum']),];
-  const sol=['dy/dx = 3x² '+sgn(-3*(x1+x2),'x')+' '+sgn(3*x1*x2)+' = 3(x − '+x1+')(x − '+x2+') = 0, so <b>x = '+x1+' and x = '+x2+'</b>.','y('+x1+') = <b>'+nx(y1)+'</b>, y('+x2+') = <b>'+nx(y2)+'</b>.','d²y/dx² = 6x '+sgn(-3*(x1+x2))+'; at x = '+x1+' it equals <b>'+f2+'</b> &lt; 0, a local maximum.'];
+  const sol=['dy/dx = 3x² '+sg(-3*(x1+x2),'x')+' '+sg(3*x1*x2)+' = 3(x − '+x1+')(x − '+x2+') = 0, so <b>x = '+x1+' and x = '+x2+'</b>.','y('+x1+') = <b>'+nx(y1)+'</b>, y('+x2+') = <b>'+nx(y2)+'</b>.','d²y/dx² = 6x '+sg(-3*(x1+x2))+'; at x = '+x1+' it equals <b>'+f2+'</b> &lt; 0, a local maximum.'];
   if(lvl==='A*'){
     parts.push(P('Find the set of values of <i>k</i> for which the equation f(<i>x</i>) = <i>k</i> has three distinct real roots. Enter the lower then the upper limit of <i>k</i>.',list([y2,y1]),['M1 Uses the local maximum and minimum values as the limits','A1 Lower limit '+nx(y2)+' (the local minimum value)','A1 Upper limit '+nx(y1)+' (the local maximum value), with strict inequalities'],{ph:'lower, upper'}));
     sol.push('A horizontal line meets a cubic three times only when it lies strictly between the local minimum and maximum values: <b>'+nx(y2)+' &lt; k &lt; '+nx(y1)+'</b>.');
@@ -852,11 +848,11 @@ function genSeqGP(lvl){
 function genSeqRec(lvl){
   const k=pick([0.5,0.6,0.8,-0.5,0.4]),c=pick([2,3,5,10,-4,6]),u1=rnd(1,20),u2=k*u1+c,u3=k*u2+c,L=c/(1-k);let S=0,u=u1;const NN=pick([8,10,12]);for(let i=0;i<NN;i++){S+=u;u=k*u+c}
   const parts=[
-    P('Find the values of <i>u</i><sub>2</sub> and <i>u</i><sub>3</sub>.',list([u2,u3]),['M1 <i>u</i><sub>2</sub> = '+nx(k)+' × '+u1+' '+sgn(c),'A1 Both values'],{ph:'u2, u3'}),
-    P('Given that the sequence converges to a limit <i>L</i>, find <i>L</i>.',num(L),['M1 Sets <i>L</i> = '+nx(k)+'<i>L</i> '+sgn(c),'A1 <i>L</i> = '+n3(L,4)],{}),
+    P('Find the values of <i>u</i><sub>2</sub> and <i>u</i><sub>3</sub>.',list([u2,u3]),['M1 <i>u</i><sub>2</sub> = '+nx(k)+' × '+u1+' '+sg(c),'A1 Both values'],{ph:'u2, u3'}),
+    P('Given that the sequence converges to a limit <i>L</i>, find <i>L</i>.',num(L),['M1 Sets <i>L</i> = '+nx(k)+'<i>L</i> '+sg(c),'A1 <i>L</i> = '+n3(L,4)],{}),
     P('Find Σ<sub><i>r</i>=1</sub><sup>'+NN+'</sup> <i>u</i><sub><i>r</i></sub>, to 3 significant figures.',num(S),['M1 Generates the '+NN+' terms (or uses the geometric form of <i>u</i><sub><i>n</i></sub> − <i>L</i>)','M1 Adds them','A1 '+n3(S,4)],{})];
-  const sol=['u₂ = '+nx(k)+' × '+u1+' '+sgn(c)+' = <b>'+n3(u2,4)+'</b>, u₃ = <b>'+n3(u3,4)+'</b>.','L = '+nx(k)+'L '+sgn(c)+', so L(1 − '+nx(k)+') = '+nx(c)+' and <b>L = '+n3(L,4)+'</b>.','Adding the first '+NN+' terms: <b>'+n3(S,4)+'</b>.'];
-  let stem='<p>A sequence is defined by <i>u</i><sub><i>n</i>+1</sub> = '+nx(k)+'<i>u</i><sub><i>n</i></sub>'+sgn(c)+', <i>u</i><sub>1</sub> = '+u1+'.</p>';
+  const sol=['u₂ = '+nx(k)+' × '+u1+' '+sg(c)+' = <b>'+n3(u2,4)+'</b>, u₃ = <b>'+n3(u3,4)+'</b>.','L = '+nx(k)+'L '+sg(c)+', so L(1 − '+nx(k)+') = '+nx(c)+' and <b>L = '+n3(L,4)+'</b>.','Adding the first '+NN+' terms: <b>'+n3(S,4)+'</b>.'];
+  let stem='<p>A sequence is defined by <i>u</i><sub><i>n</i>+1</sub> = '+nx(k)+'<i>u</i><sub><i>n</i></sub>'+sg(c)+', <i>u</i><sub>1</sub> = '+u1+'.</p>';
   if(lvl==='A*'){
     const t1=pick([2,3,4,-2,5,-3]),T=[t1,1/(1-t1),(t1-1)/t1],NT=pick([100,101,150,200,76]),St=Math.floor(NT/3)*(T[0]+T[1]+T[2])+T.slice(0,NT%3).reduce((s,x)=>s+x,0);
     parts.push(P('A second sequence is defined by <i>t</i><sub><i>n</i>+1</i></sub> = 1/(1 − <i>t</i><sub><i>n</i></sub>), <i>t</i><sub>1</sub> = '+nx(t1)+'. Show that the sequence is periodic and state the order (period) of the sequence.',num(3),['M1 Calculates <i>t</i><sub>2</sub> = '+n3(T[1],4)+', <i>t</i><sub>3</sub> = '+n3(T[2],4),'M1 Shows <i>t</i><sub>4</sub> = <i>t</i><sub>1</sub>','A1 Period 3'],{}));
@@ -920,7 +916,7 @@ function genTrigEq(lvl){
     let sol3=[];r3.forEach(r=>solveTrig('sin',1,0,r,0,360).forEach(x=>sol3.push(x)));sol3=sol3.sort((p,q)=>p-q).filter((x,i,a)=>i===0||Math.abs(x-a[i-1])>1e-6);
     const eq3=tStr([[2,'cos²<i>x</i>'],[b3,'sin <i>x</i>'],[c3,'']])+' = 0';
     parts.push(P('Solve '+eq3+' for 0 ≤ <i>x</i> &lt; 360°.',list(sol3),['M1 Replaces cos²<i>x</i> by 1 − sin²<i>x</i>','M1 Rearranges to a quadratic in sin <i>x</i> and factorises','A1 sin <i>x</i> = '+nx(r3[0])+' or '+nx(r3[1]),'A1 All solutions'],{u:'°',ph:'x values'}));
-    sol.push('cos²x = 1 − sin²x gives '+nx(2)+'(1 − sin²x) '+sgn(b3,'sin x')+' '+sgn(c3)+' = 0, i.e. '+nx(-2)+'sin²x '+sgn(b3,'sin x')+' '+sgn(2+c3)+' = 0, so sin x = '+nx(r3[0])+' or '+nx(r3[1])+'. Solutions <b>'+sol3.map(x=>n3(x,5)+'°').join(', ')+'</b>.');
+    sol.push('cos²x = 1 − sin²x gives '+nx(2)+'(1 − sin²x) '+sg(b3,'sin x')+' '+sg(c3)+' = 0, i.e. '+nx(-2)+'sin²x '+sg(b3,'sin x')+' '+sg(2+c3)+' = 0, so sin x = '+nx(r3[0])+' or '+nx(r3[1])+'. Solutions <b>'+sol3.map(x=>n3(x,5)+'°').join(', ')+'</b>.');
     const kt=pick([1,2,3,0.5,-1]),radSol=[-1,0,1,2,3,4].map(j=>(Math.atan(kt)+j*Math.PI)/2).filter(x=>x>=0&&x<2*Math.PI);
     parts.push(P('Solve tan 2<i>x</i> = '+nx(kt)+' for 0 ≤ <i>x</i> &lt; 2π, giving answers in radians to 3 significant figures.',list(radSol),['M1 Principal value 2<i>x</i> = tan⁻¹('+nx(kt)+') in radians','M1 Adds multiples of π for 2<i>x</i> and halves','A1 At least two correct values','A1 All four solutions'],{ph:'x values'}));
     sol.push('2x = tan⁻¹('+nx(kt)+') + nπ, so x = '+n3(Math.atan(kt)/2,4)+' + nπ/2. Solutions <b>'+radSol.map(x=>n3(x,4)).join(', ')+'</b> (radians).');
@@ -1047,7 +1043,7 @@ function genParam(lvl){
     P('Find d<i>y</i>/d<i>x</i> in terms of <i>t</i>, and hence its value when <i>t</i> = '+t0+'.',num(m),['M1 d<i>x</i>/d<i>t</i> = '+nx(2*pp2)+'<i>t</i> and d<i>y</i>/d<i>t</i> = '+polyStr([r,0,3*qq]),'M1 d<i>y</i>/d<i>x</i> = (d<i>y</i>/d<i>t</i>)/(d<i>x</i>/d<i>t</i>)','A1 Value at <i>t</i> = '+t0+': '+n3(m,4)],{}),
     P('Find the equation of the tangent at the point where <i>t</i> = '+t0+' in the form <i>y</i> = <i>mx</i> + <i>c</i>. Enter <i>m</i> then <i>c</i>.',list([m,ic]),['M1 Point ('+nx(x0)+', '+nx(y0)+') found','M1 Uses <i>y</i> − <i>y</i><sub>1</sub> = <i>m</i>(<i>x</i> − <i>x</i><sub>1</sub>)','A1 <i>m</i> and <i>c</i> correct'],{ph:'m, c'}),
     P('Find the coordinates of the point on the curve, with <i>t</i> &gt; 0, at which the tangent is horizontal.',list([xs,ys]),['M1 Sets d<i>y</i>/d<i>t</i> = 0: '+polyStr([r,0,3*qq])+' = 0','A1 <i>t</i> = '+s,'A1 Coordinates ('+nx(xs)+', '+nx(ys)+')'],{ph:'x, y'})];
-  const sol=['dy/dx = ('+polyStr([r,0,3*qq])+')/('+nx(2*pp2)+'t). At t = '+t0+': <b>'+n3(m,4)+'</b>.','Point ('+nx(x0)+', '+nx(y0)+'). y = '+n3(m,4)+'x '+sgn(ic)+': <b>m = '+n3(m,4)+', c = '+n3(ic,4)+'</b>.','dy/dt = 0 ⇒ t² = '+nx(s*s)+', t = '+s+'. Point <b>('+nx(xs)+', '+nx(ys)+')</b>.'];
+  const sol=['dy/dx = ('+polyStr([r,0,3*qq])+')/('+nx(2*pp2)+'t). At t = '+t0+': <b>'+n3(m,4)+'</b>.','Point ('+nx(x0)+', '+nx(y0)+'). y = '+n3(m,4)+'x '+sg(ic)+': <b>m = '+n3(m,4)+', c = '+n3(ic,4)+'</b>.','dy/dt = 0 ⇒ t² = '+nx(s*s)+', t = '+s+'. Point <b>('+nx(xs)+', '+nx(ys)+')</b>.'];
   if(lvl==='A*'){
     parts.push(P('Evaluate ∫ <i>y</i> d<i>x</i> between <i>t</i> = 0 and <i>t</i> = '+t2+'.',num(area0),['M1 ∫ <i>y</i> (d<i>x</i>/d<i>t</i>) d<i>t</i> with d<i>x</i>/d<i>t</i> = '+nx(2*pp2)+'<i>t</i>','M1 Integrates the resulting polynomial in <i>t</i>','A1 '+n3(area0,5)],{}));
     sol.push('∫₀^{'+t2+'} ('+polyStr([0,r,0,qq])+') × '+nx(2*pp2)+'t dt = <b>'+n3(area0,5)+'</b>.');
@@ -1067,7 +1063,7 @@ function genImplicit(lvl){
   const parts=[
     P('Find d<i>y</i>/d<i>x</i> at the point ('+nx(x0)+', '+nx(y0)+').',num(m),['M1 Differentiates implicitly: 2<i>x</i> + '+a+'(<i>y</i> + <i>x</i> d<i>y</i>/d<i>x</i>) + '+2*b+'<i>y</i> d<i>y</i>/d<i>x</i> = 0 (product rule on <i>xy</i>)','M1 Collects d<i>y</i>/d<i>x</i> terms and rearranges','A1 Value '+n3(m,4)],{}),
     P('Find the equation of the tangent at ('+nx(x0)+', '+nx(y0)+') in the form <i>y</i> = <i>mx</i> + <i>c</i>. Enter <i>m</i> then <i>c</i>.',list([m,ic]),['M1 Uses <i>y</i> − '+nx(y0)+' = <i>m</i>(<i>x</i> − '+nx(x0)+')','A1 <i>m</i>','A1 <i>c</i>'],{ph:'m, c'})];
-  const sol=['d/dx: 2x + '+a+'y + '+a+'x y′ + '+2*b+'y y′ = 0, so y′ = −(2x + '+a+'y)/('+a+'x + '+2*b+'y). At ('+nx(x0)+', '+nx(y0)+'): <b>'+n3(m,4)+'</b>.','y = '+n3(m,4)+'x '+sgn(ic)+': <b>m = '+n3(m,4)+', c = '+n3(ic,4)+'</b>.'];
+  const sol=['d/dx: 2x + '+a+'y + '+a+'x y′ + '+2*b+'y y′ = 0, so y′ = −(2x + '+a+'y)/('+a+'x + '+2*b+'y). At ('+nx(x0)+', '+nx(y0)+'): <b>'+n3(m,4)+'</b>.','y = '+n3(m,4)+'x '+sg(ic)+': <b>m = '+n3(m,4)+', c = '+n3(ic,4)+'</b>.'];
   if(lvl==='A*'){
     parts.push(P('Find the coordinates of the point on the curve with positive <i>x</i>-coordinate at which the tangent is horizontal.',list([xs,ys]),['M1 Sets d<i>y</i>/d<i>x</i> = 0, i.e. 2<i>x</i> + '+a+'<i>y</i> = 0, so <i>y</i> = −2<i>x</i>/'+a,'M1 Substitutes into the equation of the curve to get <i>x</i>² = '+n3(xx,5),'A1 <i>x</i> = '+n3(xs,4),'A1 <i>y</i> = '+n3(ys,4)],{ph:'x, y'}));
     sol.push('y′ = 0 ⇒ 2x + '+a+'y = 0, y = −2x/'+a+'. Substitute: x²(4×'+b+'/'+a*a+' − 1) = '+C+', x² = '+n3(xx,5)+'. <b>x = '+n3(xs,4)+', y = '+n3(ys,4)+'</b>.');
@@ -1166,12 +1162,12 @@ function genFunc(lvl){
   const parts=[
     P('Find fg('+nx(x0)+').',num(fg),['M1 g('+nx(x0)+') = '+nx(x0*x0+c)+' (evaluates the inside function first)','A1 fg('+nx(x0)+') = '+nx(fg)],{}),
     P('Find gf('+nx(x0)+').',num(gf),['M1 f('+nx(x0)+') = '+nx(a*x0+b),'A1 gf('+nx(x0)+') = '+nx(gf)],{}),
-    P('Find f<sup>−1</sup>('+nx(y0)+').',num(finv),['M1 Sets <i>y</i> = '+(a===1?'':a)+'<i>x</i> '+sgn(b)+' and rearranges for <i>x</i>','A1 f<sup>−1</sup>('+nx(y0)+') = '+nx(finv)],{})];
+    P('Find f<sup>−1</sup>('+nx(y0)+').',num(finv),['M1 Sets <i>y</i> = '+(a===1?'':a)+'<i>x</i> '+sg(b)+' and rearranges for <i>x</i>','A1 f<sup>−1</sup>('+nx(y0)+') = '+nx(finv)],{})];
   const sol=['g('+nx(x0)+') = '+nx(x0*x0+c)+', so fg('+nx(x0)+') = <b>'+nx(fg)+'</b>.','f('+nx(x0)+') = '+nx(a*x0+b)+', so gf('+nx(x0)+') = <b>'+nx(gf)+'</b>.','f⁻¹(y) = (y − '+nx(b)+')/'+a+', so f⁻¹('+nx(y0)+') = <b>'+nx(finv)+'</b>.'];
   if(lvl==='A*'){
     const mm=pick([1,2,3,4]),kk=c+mm*mm,sols=[(-mm-b)/a,(mm-b)/a].sort((p,q)=>p-q),minfg=a*c+b;
-    parts.push(P('Solve gf(<i>x</i>) = '+nx(kk)+'. Enter the smaller solution first.',list(sols),['M1 Forms ('+(a===1?'':a)+'<i>x</i> '+sgn(b)+')² '+sgn(c)+' = '+nx(kk),'M1 Takes square roots (both signs): '+(a===1?'':a)+'<i>x</i> '+sgn(b)+' = ±'+mm,'A1 Both solutions'],{ph:'x1, x2'}));
-    sol.push('('+(a===1?'':a)+'x '+sgn(b)+')² = '+nx(mm*mm)+', so '+(a===1?'':a)+'x '+sgn(b)+' = ±'+mm+': <b>x = '+sols.map(nx).join(' or ')+'</b>.');
+    parts.push(P('Solve gf(<i>x</i>) = '+nx(kk)+'. Enter the smaller solution first.',list(sols),['M1 Forms ('+(a===1?'':a)+'<i>x</i> '+sg(b)+')² '+sg(c)+' = '+nx(kk),'M1 Takes square roots (both signs): '+(a===1?'':a)+'<i>x</i> '+sg(b)+' = ±'+mm,'A1 Both solutions'],{ph:'x1, x2'}));
+    sol.push('('+(a===1?'':a)+'x '+sg(b)+')² = '+nx(mm*mm)+', so '+(a===1?'':a)+'x '+sg(b)+' = ±'+mm+': <b>x = '+sols.map(nx).join(' or ')+'</b>.');
     parts.push(P('Find the least value of fg(<i>x</i>) for real <i>x</i>.',num(minfg),['M1 Notes <i>x</i>² ≥ 0 so g(<i>x</i>) has least value '+nx(c)+' (at <i>x</i> = 0) and f is increasing','A1 '+nx(minfg)],{}));
     sol.push('g has least value '+nx(c)+' at x = 0 and f is increasing, so the least value of fg is f('+nx(c)+') = <b>'+nx(minfg)+'</b>.');
     return mk({topic:'func',name:'Composite and inverse functions',lvl:lvl,p:{a:a,b:b,c:c,x0:x0,y0:y0,mm:mm,kk:kk}},'<p>The functions f and g are defined for all real <i>x</i> by f(<i>x</i>) = '+fx+' and g(<i>x</i>) = '+gx+'.</p>',parts,sol);
@@ -1189,9 +1185,9 @@ function genMod(lvl){
   const [lo,hi]=v,vx=-b/a,ylo=c*lo+d,yhi=c*hi+d,area=Math.abs((lo-vx)*(yhi-0)-(hi-vx)*(ylo-0))/2;
   const ex='|'+(a===1?'':a)+'<i>x</i>'+(b?(b<0?' − ':' + ')+Math.abs(b):'')+'| = '+(c===1?'':c===-1?'−':c)+'<i>x</i> + '+d;
   const parts=[
-    P('Find the <i>x</i>-coordinate of the vertex of the graph of <i>y</i> = |'+(a===1?'':a)+'<i>x</i>'+(b?(b<0?' − ':' + ')+Math.abs(b):'')+'|.',num(vx),['M1 Sets '+(a===1?'':a)+'<i>x</i> '+sgn(b)+' = 0','A1 <i>x</i> = '+n3(vx,4)],{}),
-    P('Solve '+ex+'. Enter the smaller solution first.',list(v),['M1 Considers both cases: '+(a===1?'':a)+'<i>x</i> '+sgn(b)+' = '+(c===1?'':c===-1?'−':c)+'<i>x</i> + '+d+' and '+(a===1?'':a)+'<i>x</i> '+sgn(b)+' = −('+(c===1?'':c===-1?'−':c)+'<i>x</i> + '+d+')','A1 One correct solution','A1 Both solutions, checked in the original equation'],{ph:'x1, x2'})];
-  const sol=['The vertex occurs where '+(a===1?'':a)+'x '+sgn(b)+' = 0: <b>x = '+n3(vx,4)+'</b>.','Case 1: x = '+n3(x1,4)+'. Case 2: x = '+n3(x2,4)+'. Both satisfy the equation (the right-hand side is non-negative). <b>x = '+nx(lo)+' or '+nx(hi)+'</b>.'];
+    P('Find the <i>x</i>-coordinate of the vertex of the graph of <i>y</i> = |'+(a===1?'':a)+'<i>x</i>'+(b?(b<0?' − ':' + ')+Math.abs(b):'')+'|.',num(vx),['M1 Sets '+(a===1?'':a)+'<i>x</i> '+sg(b)+' = 0','A1 <i>x</i> = '+n3(vx,4)],{}),
+    P('Solve '+ex+'. Enter the smaller solution first.',list(v),['M1 Considers both cases: '+(a===1?'':a)+'<i>x</i> '+sg(b)+' = '+(c===1?'':c===-1?'−':c)+'<i>x</i> + '+d+' and '+(a===1?'':a)+'<i>x</i> '+sg(b)+' = −('+(c===1?'':c===-1?'−':c)+'<i>x</i> + '+d+')','A1 One correct solution','A1 Both solutions, checked in the original equation'],{ph:'x1, x2'})];
+  const sol=['The vertex occurs where '+(a===1?'':a)+'x '+sg(b)+' = 0: <b>x = '+n3(vx,4)+'</b>.','Case 1: x = '+n3(x1,4)+'. Case 2: x = '+n3(x2,4)+'. Both satisfy the equation (the right-hand side is non-negative). <b>x = '+nx(lo)+' or '+nx(hi)+'</b>.'];
   if(lvl==='A*'){
     parts.push(P('The graph of <i>y</i> = |'+(a===1?'':a)+'<i>x</i>'+(b?(b<0?' − ':' + ')+Math.abs(b):'')+'| and the line <i>y</i> = '+(c===1?'':c===-1?'−':c)+'<i>x</i> + '+d+' enclose a triangle with the vertex of the V as one corner. Find its area.',num(area),['B1 Corners (vertex), ('+nx(lo)+', '+nx(ylo)+') and ('+nx(hi)+', '+nx(yhi)+')','M1 Uses a correct area method (e.g. ½ |base × height| or the determinant formula)','A1 '+n3(area,4)],{}));
     sol.push('The triangle has corners ('+n3(vx,4)+', 0), ('+nx(lo)+', '+nx(ylo)+'), ('+nx(hi)+', '+nx(yhi)+'). Area = <b>'+n3(area,4)+'</b>.');
@@ -1265,7 +1261,8 @@ const GENS=[
 function generate(gid,lvl,sd){const g=GENS.filter(x=>x.id===gid)[0];seed(sd);const q=g.fn(lvl);q.gid=gid;q.seed=sd;return q}
 
 /* ---------- answer parsing and marking ---------- */
-function stripUnits(s){return s.replace(/\s*(?:m\s*s\s*\^?\s*(?:-|−|⁻)\s*(?:1|2|¹|²)|m\s*\/\s*s(?:\^?2|²)?|km|kg|newtons?|n|m|s|j|°|degrees?)\s*$/,'')}
+function stripUnits(s){return s.replace(/\s*(?:m\s*s\s*\^?\s*(?:-|−|⁻)\s*(?:1|2|¹|²)|m\s*\/\s*s(?:\^?2|²)?|[ckm]m(?:\^?[23])?|kg|newtons?|n|m|s|j|h|hours?|mins?|minutes?|%|°\s*c|°|degrees?|(?:time\s*)?units?)\s*$/,'')}
+function dropUnit(input,u){const t=norm(String(u||'').replace(/<[^>]+>/g,'')).replace(/\s+/g,'');if(!t)return input;const re=new RegExp('\\s*'+t.split('').map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s*')+'\\s*$');const s=norm(input);return re.test(s)&&s.replace(re,'')?s.replace(re,''):input}
 function evalExpr(s){
   let i=0;
   function num(){const m=/^(\d+\.?\d*|\.\d+)/.exec(s.slice(i));if(!m)throw 0;i+=m[0].length;return parseFloat(m[0])}
@@ -1302,7 +1299,7 @@ function close(x,v,o){
   return Math.abs(x-v)<=Math.max(Math.abs(v)*0.006,o.abs||0.0006);
 }
 function grade(part,input){
-  const a=part.ans;input=(input||'').trim();
+  const a=part.ans;input=dropUnit((input||'').trim(),part.u);
   if(a.k==='self')return{ok:null,self:true};
   if(!input)return{ok:null};
   try{
