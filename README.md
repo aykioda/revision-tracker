@@ -46,7 +46,7 @@ Any date you type is snapped to the Monday of its week. Nothing is written to a 
 
 ## Using the grid
 
-Each row is a topic and each column is a week. The grid is centred and stretches to fill the tab up to a readable maximum width, then scrolls sideways if the tab is too narrow. The window shows the last 20 weeks plus next week.
+Each row is a topic and each column is a week. The grid is centred and stretches to fill the tab up to a readable maximum width, then scrolls sideways if the tab is too narrow. The window ends at next week and shows 20 columns by default (18 past weeks, this week and next week).
 
 - **Click a week cell** to toggle that week as taught. The plugin rewrites `teach` for you. Taught weeks form a bar, and the weeks between a pause and a resume show as a faded bridge.
 - **Click the status text** on the right to log a revision this week as Red, Amber or Green, undo the last revision, or open the note.
