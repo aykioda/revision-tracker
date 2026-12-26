@@ -55,7 +55,30 @@ Each row is a topic and each column is a week. The grid is centred and stretches
 - **Use the dropdowns above the grid** to group and sort the topics (see below).
 - **Right-click a week**, or click its date in the header or the Tests row, to mark it as a holiday or add a test (see below).
 
-Reading a row: the number beside the status is the count of weeks taught, a coloured dot on a cell marks a week you revised, and a ring marks the week the next revision is due (orange when due, red when overdue). Subject headings show how many topics are due.
+Reading a row: the number beside the status is the count of weeks taught, a coloured dot on a cell marks a week you revised, and a ring marks the week the next revision is due (orange when due, red when overdue). A small bar such as `7/11` shows practice questions done this week towards the weekly rule (see below). Subject headings show how many topics are due and how many have a latest rating of green, amber or red.
+
+Right-click a week cell for a menu with every action for that topic and week: mark the week taught, log a revision, practise the topic, open the note, mark a holiday or add a test.
+
+## Due list
+
+Choose **Due list** in the **View** dropdown for a list of cards instead of the grid. It is grouped into Overdue, Due this week, Upcoming and Teaching, and is sorted with the most overdue first. Each card shows the topic's last 8 weeks, its last five ratings, this week's practice progress, and **Red**, **Amber** and **Green** buttons to log this week's revision in one tap. The **⋯** button opens the full menu.
+
+## On a phone
+
+- The tracker opens as the due list. Switch to the grid in the **View** dropdown; the choice for phone is remembered separately from desktop.
+- The grid shows 8 weeks (setting **Weeks to show on phone**), with taller rows, larger dates, titles over two lines and a short status such as `−2w` or `now`.
+- Tapping a week cell opens its menu instead of changing the note, so a mis-tap while scrolling can't mark a week. Tap **Edit weeks** to toggle weeks with single taps, and **Done editing** to lock them again.
+- In the practice tab, answer boxes don't autocorrect or capitalise, use a 16px font so iOS doesn't zoom, and **Check** and **Next question** stay at the bottom of the screen.
+
+## Progress and motivation
+
+A line above the tracker shows:
+
+- **Streak:** weeks in a row with at least one revision logged, including revisions logged automatically from practice. Holiday weeks are skipped and never break a streak. If this week has no revision yet, it reminds you to revise to keep the streak.
+- **Exam countdown:** when an exam date is set, the weeks left and how many finished topics have never been revised. Hover to see which.
+- **Moved to green:** topics whose rating turned green this week.
+
+**Revise due** above the tracker opens the practice tab on the practice topics linked to every due or overdue note, with a banner and a **Back to my topics** button. **Practise this topic** in a topic's menu does the same for one topic. A topic is linked when its practice questions count towards that note (see **Counts towards** below).
 
 ## Holidays and tests
 
@@ -118,6 +141,7 @@ If you set an exam date, no revision is scheduled later than the week before it.
 | Notes subfolder | `notes` | Folder inside each subject that holds the topic notes. |
 | Calendar note | `Revision calendar.md` | Note that stores holidays and tests. |
 | Weeks to show | `20` | Number of week columns. |
+| Weeks to show on phone | `8` | Number of week columns on a phone. |
 | Revision intervals | `1,2,4,8,12` | Weeks between revisions, one value per stage. |
 | Exam date | empty | Optional, `YYYY-MM-DD`. |
 
@@ -127,7 +151,10 @@ Run **Open practice** (or click the pencil ribbon icon) to practise in a main ta
 
 - Choose the level and topics at the top; your choice is remembered.
 - **Counts towards maths note** picks the topic note a practice topic is filed under, and is remembered per practice topic. Choose **Do not track** to leave the note alone.
-- After **Check**, tick the marks you earned. Under any lost mark you can pick an error type and add a note.
+- After **Check**, tick the marks you earned. Under any lost mark you can pick an error type and add a note. The mark scheme also shows your best score on the topic, your longest run of full marks, and **New best** when you beat it.
+- Beside the note choice, `7/11 this week` shows progress towards the weekly rule for that note.
+- **Fix mistakes** appears once you have lost marks with a reason or note. It serves questions of the same kind again, with a banner reminding you what went wrong last time. Getting full marks clears that mistake.
+- At level **A**, about one question in eight is an A* question marked **Challenge**.
 - The question is saved when you press **Next question** (or close the tab): marks and errors go to Habit Radar (untick **Log to Habit Radar** to skip), and the question counts towards the weekly rule below.
 
 Install note: copy `practice.js` along with `main.js`, `styles.css` and `manifest.json`.
@@ -141,6 +168,7 @@ A dialog then lists the practice topics from the session. Pick the note each one
 - **Habit Radar:** if the plugin is enabled, the marks scored and completed go to today's revision score (when Habit Radar's revision score is switched on) and every error noted is added to that subject's `error log.md`, using Habit Radar's own table and mistake types.
 - **Weekly rule:** when more than 10 practice questions have been imported for a topic in one week, that week is logged as revised on the topic, using the topic's latest RAG rating (the default rating setting if it has none). A week that already has a revision entry is left alone.
 - **No double counting:** each question is remembered once imported, so sending an enlarged log again only adds the new questions.
+- **For other plugins:** `app.plugins.plugins["revision-tracker"].dueSummary()` returns `{ due, overdue, streak, topics }`, where each topic has `title`, `subject`, `path` and `weeksOverdue`. Habit Radar can use it to show what is due.
 
 | Setting | Default | Description |
 |---|---|---|
@@ -153,5 +181,5 @@ A dialog then lists the practice topics from the session. Pick the note each one
 - Changes are saved with Obsidian's frontmatter API, retried up to three times to cope with sync delays such as iCloud.
 - Subject colours are assigned automatically from a built-in palette, in display order, and stay the same whichever grouping you pick.
 - Collapsed groups reset when Obsidian restarts.
-- Run the tests with `node --test test/*.test.js` (Node 18 or later). They cover the date, scheduling and frontmatter helpers, the practice import, and every question generator in `practice.js` (each answer must be accepted as shown, to 3 s.f. and with its unit), with a stub in place of the Obsidian API.
+- Run the tests with `node --test test/*.test.js` (Node 18 or later). They cover the date, scheduling and frontmatter helpers, streaks and progress summaries, the practice import, and every question generator in `practice.js` (each answer must be accepted as shown, to 3 s.f. and with its unit), with a stub in place of the Obsidian API.
 - This is an early version. It has been tested against mocked data but not extensively in Obsidian itself, so check the frontmatter that lands in a note after your first few clicks.

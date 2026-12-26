@@ -10,11 +10,12 @@ const {
   DropdownComponent,
   ExtraButtonComponent,
   ButtonComponent,
+  Platform,
 } = require("obsidian");
 
 const DAY = 86400000;
 const VIEW_TYPE = "revision-tracker-view";
-const DEFAULTS = { subjects: "", notesFolder: "notes", weeksToShow: 20, ladder: "1,2,4,8,12", examDate: "", calendar: "Revision calendar.md", groupBy: "subject", sortBy: "name", sortDesc: false, practiceSubject: "maths", practiceThreshold: 10, practiceRag: "A" };
+const DEFAULTS = { subjects: "", notesFolder: "notes", weeksToShow: 20, ladder: "1,2,4,8,12", examDate: "", calendar: "Revision calendar.md", groupBy: "subject", sortBy: "name", sortDesc: false, weeksToShowPhone: 8, view: "grid", viewPhone: "list", practiceSubject: "maths", practiceThreshold: 10, practiceRag: "A" };
 const STATUS_ORDER = ["Overdue", "Due this week", "Upcoming", "Teaching", "Not started"];
 const STATUS_COLOR = {
   Overdue: "var(--color-red)",
@@ -26,6 +27,8 @@ const STATUS_COLOR = {
 const PALETTE = ["#4f8cff", "#e0803a", "#34a77b", "#b05ce6", "#d9534f", "#c9a227"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const RAG_NAMES = { R: "Red", A: "Amber", G: "Green" };
+const CHALLENGE_RATE = 0.125;
+const isPhone = () => !!(Platform && Platform.isPhone);
 
 const pad = (n) => String(n).padStart(2, "0");
 const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -187,13 +190,13 @@ async function writeFm(app, file, fn) {
   }
 }
 
-function statusLabel(t) {
+function statusLabel(t, compact) {
   const s = t.sched;
-  if (s.state === "teaching") return { text: "teaching", cls: "teaching" };
-  if (s.state !== "scheduled") return { text: "not started", cls: "idle" };
-  if (s.offset < 0) return { text: `overdue ${-s.offset}w`, cls: "overdue" };
-  if (s.offset === 0) return { text: "due now", cls: "due" };
-  return { text: `due in ${s.offset}w`, cls: "ok" };
+  if (s.state === "teaching") return { text: compact ? "teach" : "teaching", cls: "teaching" };
+  if (s.state !== "scheduled") return { text: compact ? "\u2013" : "not started", cls: "idle" };
+  if (s.offset < 0) return { text: compact ? `\u2212${-s.offset}w` : `overdue ${-s.offset}w`, cls: "overdue" };
+  if (s.offset === 0) return { text: compact ? "now" : "due now", cls: "due" };
+  return { text: compact ? `${s.offset}w` : `due in ${s.offset}w`, cls: "ok" };
 }
 
 function isHidden(v) {
@@ -234,6 +237,44 @@ function arrange(groups, groupBy, sortBy, desc) {
   else out = groups.map((g) => ({ name: g.name, topics: [...g.topics] }));
   const cmp = compareTopics(sortBy, desc);
   return out.filter((g) => g.topics.length).map((g) => ({ name: g.name, topics: g.topics.sort(cmp) }));
+}
+
+function revisionWeeks(topics) {
+  const set = new Set();
+  for (const t of topics) for (const r of t.revs) set.add(fmt(r.week));
+  return set;
+}
+
+function weekStreak(active, holidays, thisWeek) {
+  const done = active.has(fmt(thisWeek));
+  let weeks = done ? 1 : 0;
+  let w = addWeeks(thisWeek, -1);
+  for (let i = 0; i < 520; i++, w = addWeeks(w, -1)) {
+    const k = fmt(w);
+    if (active.has(k)) weeks++;
+    else if (!holidays.has(k)) break;
+  }
+  return { weeks, thisWeek: done };
+}
+
+function ragSummary(topics) {
+  const out = { R: 0, A: 0, G: 0 };
+  for (const t of topics) if (t.sched.rag) out[t.sched.rag]++;
+  return out;
+}
+
+function movedToGreen(topics, thisKey) {
+  return topics.filter((t) => {
+    const n = t.revs.length;
+    return n > 0 && fmt(t.revs[n - 1].week) === thisKey && t.revs[n - 1].rag === "G" && (n < 2 || t.revs[n - 2].rag !== "G");
+  });
+}
+
+function examInfo(exam, thisWeek, topics) {
+  if (!exam) return null;
+  const weeks = weeksBetween(thisWeek, mondayOf(exam));
+  if (weeks < 0) return null;
+  return { weeks, neverRevised: topics.filter((t) => t.sched.state === "scheduled" && !t.sched.rag) };
 }
 
 const shortDate = (d) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
@@ -403,18 +444,14 @@ class TrackerView extends ItemView {
   draw() {
     const plugin = this.plugin;
     const el = this.contentEl;
-    const keep = this.scroller ? this.scroller.scrollLeft : null;
+    const keepX = this.scroller ? this.scroller.scrollLeft : null;
+    const keepY = el.scrollTop;
     el.empty();
     el.addClass("rt-root");
     const wrap = el.createDiv({ cls: "rt-wrap" });
 
     const thisWeek = thisMonday();
-    const thisKey = fmt(thisWeek);
-    this.week = thisKey;
-    const n = Math.max(1, Math.min(104, Number(plugin.settings.weeksToShow) || 20));
-    const first = addWeeks(thisWeek, 2 - n);
-    const weeks = Array.from({ length: n }, (_, i) => addWeeks(first, i));
-
+    this.week = fmt(thisWeek);
     const found = plugin.collect(thisWeek);
     if (!found.length) {
       wrap.createDiv({
@@ -424,11 +461,60 @@ class TrackerView extends ItemView {
       return;
     }
 
-    const { groupBy, sortBy, sortDesc } = plugin.settings;
-    this.controls(wrap);
-    const groups = arrange(found, groupBy, sortBy, sortDesc);
+    const s = plugin.settings;
+    const mode = (isPhone() ? s.viewPhone : s.view) === "list" ? "list" : "grid";
     const cal = plugin.calendar();
-    const colours = new Map(plugin.sources().map((x, i) => [x.name, PALETTE[i % PALETTE.length]]));
+    const all = found.flatMap((g) => g.topics);
+    this.colours = new Map(plugin.sources().map((x, i) => [x.name, PALETTE[i % PALETTE.length]]));
+    this.controls(wrap, mode, all);
+    this.insights(wrap, all, cal, thisWeek);
+    this.scroller = null;
+    if (mode === "list") this.list(wrap, found, cal, thisWeek);
+    else this.grid(wrap, found, cal, thisWeek, keepX);
+    el.scrollTop = keepY;
+  }
+
+  topicColor(t) {
+    const base = PALETTE[t.si % PALETTE.length];
+    return t.color && window.CSS && CSS.supports("color", String(t.color)) ? String(t.color) : base;
+  }
+
+  heading(parent, g, color, ragCounts) {
+    const plugin = this.plugin;
+    const folded = plugin.collapsed.has(g.name);
+    const dueCount = g.topics.filter((t) => t.sched.state === "scheduled" && t.sched.offset <= 0).length;
+    const sub = parent.createDiv({ cls: "rt-subject" });
+    sub.style.setProperty("--rt-color", color);
+    const self = sub.createDiv({ cls: ["tree-item-self", "is-clickable", "rt-group"] });
+    const icon = self.createDiv({ cls: folded ? ["tree-item-icon", "collapse-icon", "rt-folded"] : ["tree-item-icon", "collapse-icon"] });
+    setIcon(icon, "right-triangle");
+    self.createSpan({ cls: "rt-dot" });
+    self.createDiv({ cls: "tree-item-inner", text: g.name });
+    if (ragCounts) {
+      const rs = self.createDiv({ cls: "rt-ragsum", attr: { title: "Topics by latest revision rating" } });
+      for (const r of ["G", "A", "R"]) if (ragCounts[r]) rs.createSpan({ cls: "rt-ragsum-item", text: String(ragCounts[r]), attr: { "data-rag": r } });
+    }
+    if (dueCount && ragCounts) {
+      self.createDiv({ cls: "tree-item-flair-outer" }).createSpan({ cls: "tree-item-flair", text: `${dueCount} due` });
+    }
+    self.onclick = () => {
+      if (folded) plugin.collapsed.delete(g.name);
+      else plugin.collapsed.add(g.name);
+      this.draw();
+    };
+    return folded;
+  }
+
+  grid(wrap, found, cal, thisWeek, keepX) {
+    const plugin = this.plugin;
+    const { groupBy, sortBy, sortDesc } = plugin.settings;
+    const thisKey = fmt(thisWeek);
+    const phone = isPhone();
+    const wanted = Number(phone ? plugin.settings.weeksToShowPhone : plugin.settings.weeksToShow) || (phone ? 8 : 20);
+    const n = Math.max(1, Math.min(104, wanted));
+    const first = addWeeks(thisWeek, 2 - n);
+    const weeks = Array.from({ length: n }, (_, i) => addWeeks(first, i));
+    const groups = arrange(found, groupBy, sortBy, sortDesc);
 
     const scroller = wrap.createDiv({ cls: "rt-scroll" });
     const grid = scroller.createDiv({ cls: "rt-grid" });
@@ -463,7 +549,7 @@ class TrackerView extends ItemView {
       if (tests.length) {
         const flag = cell.createSpan({ cls: "rt-flag" });
         setIcon(flag, "flag");
-        flag.style.color = colours.get(tests[0].subject) || "var(--text-muted)";
+        flag.style.color = this.colours.get(tests[0].subject) || "var(--text-muted)";
         flag.setAttr("title", tests.map((t) => (t.subject ? `${t.subject}: ` : "") + t.label).join("\n"));
         flag.onclick = (e) => {
           e.stopPropagation();
@@ -480,39 +566,121 @@ class TrackerView extends ItemView {
 
     for (const g of groups) {
       const headed = groupBy !== "none";
-      const folded = headed && plugin.collapsed.has(g.name);
-      if (headed) {
-        const color = groupBy === "status" ? STATUS_COLOR[g.name] : PALETTE[g.topics[0].si % PALETTE.length];
-        const dueCount = g.topics.filter((t) => t.sched.state === "scheduled" && t.sched.offset <= 0).length;
-        const sub = grid.createDiv({ cls: "rt-subject" });
-        sub.style.setProperty("--rt-color", color);
-        const self = sub.createDiv({ cls: ["tree-item-self", "is-clickable", "rt-group"] });
-        const icon = self.createDiv({ cls: folded ? ["tree-item-icon", "collapse-icon", "rt-folded"] : ["tree-item-icon", "collapse-icon"] });
-        setIcon(icon, "right-triangle");
-        self.createSpan({ cls: "rt-dot" });
-        self.createDiv({ cls: "tree-item-inner", text: g.name });
-        if (dueCount && groupBy === "subject") {
-          self.createDiv({ cls: "tree-item-flair-outer" }).createSpan({ cls: "tree-item-flair", text: `${dueCount} due` });
-        }
-        self.onclick = () => {
-          if (folded) plugin.collapsed.delete(g.name);
-          else plugin.collapsed.add(g.name);
-          this.draw();
-        };
-      }
+      const color = groupBy === "status" ? STATUS_COLOR[g.name] : PALETTE[g.topics[0].si % PALETTE.length];
+      const folded = headed && this.heading(grid, g, color, groupBy === "subject" ? ragSummary(g.topics) : null);
       if (!folded) for (const t of g.topics) this.row(grid, t, weeks, thisWeek, groupBy !== "subject", cal);
     }
 
     requestAnimationFrame(() => {
-      scroller.scrollLeft = keep == null ? scroller.scrollWidth : keep;
+      scroller.scrollLeft = keepX == null ? scroller.scrollWidth : keepX;
     });
   }
 
-  controls(el) {
-    const s = this.plugin.settings;
+  list(wrap, found, cal, thisWeek) {
+    const groups = arrange(found, "status", "overdue", false).filter((g) => g.name !== "Not started");
+    const box = wrap.createDiv({ cls: "rt-list" });
+    if (!groups.length) {
+      box.createDiv({ cls: "rt-empty", text: "Nothing is scheduled yet. Mark the weeks each topic was taught to start its revision schedule." });
+      return;
+    }
+    for (const g of groups) {
+      if (this.heading(box, g, STATUS_COLOR[g.name], null)) continue;
+      for (const t of g.topics) this.card(box, t, thisWeek, cal);
+    }
+  }
+
+  card(box, t, thisWeek, cal) {
+    const app = this.plugin.app;
+    const thisKey = fmt(thisWeek);
+    const c = box.createDiv({ cls: "rt-card" });
+    c.style.setProperty("--rt-color", this.topicColor(t));
+
+    const top = c.createDiv({ cls: "rt-card-top" });
+    const title = top.createDiv({ cls: "rt-card-title", attr: { title: t.file.path } });
+    title.createSpan({ cls: "rt-tag", text: `${t.subject} \u00b7 ` });
+    title.createSpan({ text: t.title });
+    title.onclick = () => app.workspace.getLeaf(true).openFile(t.file);
+    const lab = statusLabel(t);
+    top.createSpan({ cls: ["rt-state", lab.cls], text: lab.text });
+
+    const mid = c.createDiv({ cls: "rt-card-mid" });
+    const revMap = new Map(t.revs.map((r) => [fmt(r.week), r.rag]));
+    const bar = mid.createDiv({ cls: "rt-mini", attr: { title: "Last 8 weeks" } });
+    for (let i = 7; i >= 0; i--) {
+      const w = addWeeks(thisWeek, -i);
+      const key = fmt(w);
+      const st = cellState(w, t);
+      const cls = ["rt-mini-cell"];
+      if (st) cls.push(st);
+      if (key === thisKey) cls.push("now");
+      if (cal.holidays.has(key)) cls.push("hol");
+      const d = bar.createDiv({ cls });
+      if (revMap.has(key)) d.dataset.rag = revMap.get(key);
+    }
+    this.history(mid, t);
+    this.progress(mid, t, thisKey);
+
+    const btns = c.createDiv({ cls: "rt-card-btns" });
+    const logged = revMap.get(thisKey);
+    for (const r of ["R", "A", "G"]) {
+      const b = btns.createEl("button", { text: RAG_NAMES[r], cls: "rt-rag-btn", attr: { "data-rag": r } });
+      if (logged === r) b.addClass("is-on");
+      b.onclick = () => writeFm(app, t.file, (fm) => addRev(fm, fmt(thisMonday()), r));
+    }
+    const more = btns.createEl("button", { cls: "rt-more", attr: { "aria-label": "More actions" } });
+    setIcon(more, "more-horizontal");
+    more.onclick = (e) => this.cellMenu(e, t, thisKey);
+  }
+
+  history(parent, t) {
+    const recent = t.revs.slice(-5);
+    if (!recent.length) return;
+    const h = parent.createDiv({ cls: "rt-hist", attr: { title: recent.map((r) => `${shortDate(r.week)}: ${RAG_NAMES[r.rag]}`).join("\n") } });
+    for (const r of recent) h.createSpan({ cls: "rt-hist-dot", attr: { "data-rag": r.rag } });
+  }
+
+  progress(parent, t, thisKey) {
+    const p = this.plugin.practiceProgress(t.file, thisKey);
+    if (!p || !p.count) return;
+    const el = parent.createDiv({ cls: p.count >= p.goal ? ["rt-goal", "is-done"] : ["rt-goal"] });
+    el.setAttr("title", `${p.count} practice question${p.count === 1 ? "" : "s"} this week; the week counts as revised after ${p.goal}`);
+    el.createDiv({ cls: "rt-goal-bar" }).style.setProperty("--rt-goal", `${Math.min(100, (100 * p.count) / p.goal)}%`);
+    el.createSpan({ text: `${Math.min(p.count, p.goal)}/${p.goal}` });
+  }
+
+  insights(wrap, all, cal, thisWeek) {
+    const plugin = this.plugin;
+    const box = wrap.createDiv({ cls: "rt-insights" });
+    const item = (icon, text, title, cls) => {
+      const el = box.createDiv({ cls: cls ? ["rt-insight", cls] : ["rt-insight"] });
+      setIcon(el.createSpan({ cls: "rt-insight-icon" }), icon);
+      el.createSpan({ text });
+      if (title) el.setAttr("title", title);
+      return el;
+    };
+    const st = weekStreak(revisionWeeks(all), cal.holidays, thisWeek);
+    let text = st.weeks ? `${st.weeks}-week streak` : "No streak yet";
+    if (!st.thisWeek) text += st.weeks ? " \u00b7 revise this week to keep it" : " \u00b7 log a revision to start one";
+    item("flame", text, "Weeks in a row with at least one revision logged. Holiday weeks don't break a streak.", st.thisWeek ? "is-hot" : "");
+
+    const ex = examInfo(parseDate(plugin.settings.examDate), thisWeek, all);
+    if (ex) {
+      const n = ex.neverRevised.length;
+      const t = ex.weeks === 0 ? "Exam this week" : `Exam in ${ex.weeks} week${ex.weeks === 1 ? "" : "s"}`;
+      item("graduation-cap", n ? `${t} \u00b7 ${n} topic${n === 1 ? "" : "s"} not yet revised` : t, n ? ex.neverRevised.map((x) => x.title).join("\n") : "", n ? "is-warn" : "");
+    }
+
+    const green = movedToGreen(all, fmt(thisWeek));
+    if (green.length) item("trending-up", `Moved to green: ${green.map((x) => x.title).join(", ")}`, "", "is-good");
+  }
+
+  controls(el, mode, all) {
+    const plugin = this.plugin;
+    const s = plugin.settings;
+    const phone = isPhone();
     const bar = el.createDiv({ cls: "rt-controls" });
     const save = async () => {
-      await this.plugin.saveData(s);
+      await plugin.saveData(s);
       this.draw();
     };
     const pick = (label, key, options) => {
@@ -526,31 +694,80 @@ class TrackerView extends ItemView {
           save();
         });
     };
-    pick("Group", "groupBy", [["subject", "Subject"], ["status", "Status"], ["none", "None"]]);
-    pick("Sort", "sortBy", [["name", "Name"], ["start", "Start date"], ["end", "End date"], ["overdue", "Overdue"]]);
-    new ExtraButtonComponent(bar)
-      .setIcon(s.sortDesc ? "arrow-down-wide-narrow" : "arrow-up-narrow-wide")
-      .setTooltip("Reverse sort order")
-      .onClick(() => {
-        s.sortDesc = !s.sortDesc;
-        save();
-      });
+    pick("View", phone ? "viewPhone" : "view", [["grid", "Grid"], ["list", "Due list"]]);
+    if (mode === "grid") {
+      pick("Group", "groupBy", [["subject", "Subject"], ["status", "Status"], ["none", "None"]]);
+      pick("Sort", "sortBy", [["name", "Name"], ["start", "Start date"], ["end", "End date"], ["overdue", "Overdue"]]);
+      new ExtraButtonComponent(bar)
+        .setIcon(s.sortDesc ? "arrow-down-wide-narrow" : "arrow-up-narrow-wide")
+        .setTooltip("Reverse sort order")
+        .onClick(() => {
+          s.sortDesc = !s.sortDesc;
+          save();
+        });
+    }
     bar.createDiv({ cls: "rt-spacer" });
-    new ButtonComponent(bar).setButtonText("Add test").onClick(() => this.plugin.openTestModal({}));
+    if (phone && mode === "grid") {
+      const edit = new ButtonComponent(bar).setButtonText(plugin.editWeeks ? "Done editing" : "Edit weeks").onClick(() => {
+        plugin.editWeeks = !plugin.editWeeks;
+        this.draw();
+      });
+      if (plugin.editWeeks) edit.setCta();
+    }
+    const due = all.filter((t) => t.sched.state === "scheduled" && t.sched.offset <= 0).length;
+    const rev = new ButtonComponent(bar).setButtonText(due ? `Revise due (${due})` : "Revise due").onClick(() => plugin.reviseDue());
+    if (due) rev.setCta();
+    new ButtonComponent(bar).setButtonText("Add test").onClick(() => plugin.openTestModal({}));
   }
 
-  weekMenu(evt, key) {
+  topicItems(m, t) {
+    const plugin = this.plugin;
+    const app = plugin.app;
+    for (const r of ["R", "A", "G"]) {
+      m.addItem((i) =>
+        i.setTitle(`Revised this week: ${RAG_NAMES[r]}`).onClick(() => writeFm(app, t.file, (fm) => addRev(fm, fmt(thisMonday()), r)))
+      );
+    }
+    if (t.revs.length) {
+      m.addItem((i) => i.setTitle("Undo last revision").onClick(() => writeFm(app, t.file, (fm) => dropRev(fm))));
+    }
+    m.addItem((i) => i.setTitle("Practise this topic").setIcon("pencil").onClick(() => plugin.practiseTopics([t], t.title)));
+    m.addItem((i) => i.setTitle("Open note").setIcon("file-text").onClick(() => app.workspace.getLeaf(true).openFile(t.file)));
+  }
+
+  weekItems(m, key) {
     const plugin = this.plugin;
     const isHoliday = plugin.calendar().holidays.has(key);
     const label = shortDate(parseDate(key));
-    const m = new Menu();
     m.addItem((i) =>
       i
         .setTitle(isHoliday ? `Remove holiday (week of ${label})` : `Mark week of ${label} as holiday`)
         .setIcon("sun")
         .onClick(() => editCalendar(plugin, (fm) => toggleHoliday(fm, key)))
     );
-    m.addItem((i) => i.setTitle("Add test this week").setIcon("flag").onClick(() => plugin.openTestModal({ week: key })));
+    m.addItem((i) => i.setTitle(`Add test in week of ${label}`).setIcon("flag").onClick(() => plugin.openTestModal({ week: key })));
+  }
+
+  weekMenu(evt, key) {
+    const m = new Menu();
+    this.weekItems(m, key);
+    m.showAtMouseEvent(evt);
+  }
+
+  cellMenu(evt, t, key) {
+    const app = this.plugin.app;
+    const m = new Menu();
+    const label = shortDate(parseDate(key));
+    m.addItem((i) =>
+      i
+        .setTitle(t.set.has(key) ? `Unmark taught (week of ${label})` : `Mark taught (week of ${label})`)
+        .setIcon("check")
+        .onClick(() => writeFm(app, t.file, (fm) => toggleWeek(fm, key, thisMonday())))
+    );
+    m.addSeparator();
+    this.topicItems(m, t);
+    m.addSeparator();
+    this.weekItems(m, key);
     m.showAtMouseEvent(evt);
   }
 
@@ -577,16 +794,16 @@ class TrackerView extends ItemView {
   }
 
   row(grid, t, weeks, thisWeek, showSubject, cal) {
+    const plugin = this.plugin;
     const thisKey = fmt(thisWeek);
-    const color = PALETTE[t.si % PALETTE.length];
+    const phone = isPhone();
     const row = grid.createDiv({ cls: "rt-row" });
-    const custom = t.color && window.CSS && CSS.supports("color", String(t.color)) ? String(t.color) : color;
-    row.style.setProperty("--rt-color", custom);
+    row.style.setProperty("--rt-color", this.topicColor(t));
 
     const title = row.createDiv({ cls: "rt-title", attr: { title: t.file.path } });
     if (showSubject) title.createSpan({ cls: "rt-tag", text: `${t.subject} \u00b7 ` });
     title.createSpan({ text: t.title });
-    title.onclick = () => this.plugin.app.workspace.getLeaf(true).openFile(t.file);
+    title.onclick = () => plugin.app.workspace.getLeaf(true).openFile(t.file);
 
     const revMap = new Map(t.revs.map((r) => [fmt(r.week), r.rag]));
     const dueKey = t.sched.state === "scheduled" ? fmt(t.sched.due) : null;
@@ -605,35 +822,27 @@ class TrackerView extends ItemView {
       if (key === dueKey) cls.push(t.sched.offset < 0 ? "overdue" : "due");
       const cell = row.createDiv({ cls });
       if (revMap.has(key)) cell.dataset.rag = revMap.get(key);
-      cell.onclick = () => writeFm(this.plugin.app, t.file, (fm) => toggleWeek(fm, key, thisMonday()));
+      cell.onclick = (e) => {
+        if (phone && !plugin.editWeeks) this.cellMenu(e, t, key);
+        else writeFm(plugin.app, t.file, (fm) => toggleWeek(fm, key, thisMonday()));
+      };
       cell.oncontextmenu = (e) => {
         e.preventDefault();
-        this.weekMenu(e, key);
+        this.cellMenu(e, t, key);
       };
     }
 
     const status = row.createDiv({ cls: "rt-status" });
     if (t.sched.rag) status.dataset.rag = t.sched.rag;
-    status.createSpan({ cls: "rt-count", text: t.set.size ? `${t.set.size}w` : "" });
-    const lab = statusLabel(t);
+    if (!phone) status.createSpan({ cls: "rt-count", text: t.set.size ? `${t.set.size}w` : "" });
+    const lab = statusLabel(t, phone);
     status.createSpan({ cls: ["rt-state", lab.cls], text: lab.text });
-    status.onclick = (evt) => this.menu(evt, t);
-  }
-
-  menu(evt, t) {
-    const app = this.plugin.app;
-    const thisKey = fmt(thisMonday());
-    const m = new Menu();
-    for (const r of ["R", "A", "G"]) {
-      m.addItem((i) =>
-        i.setTitle(`Revised this week: ${RAG_NAMES[r]}`).onClick(() => writeFm(app, t.file, (fm) => addRev(fm, thisKey, r)))
-      );
-    }
-    if (t.revs.length) {
-      m.addItem((i) => i.setTitle("Undo last revision").onClick(() => writeFm(app, t.file, (fm) => dropRev(fm))));
-    }
-    m.addItem((i) => i.setTitle("Open note").onClick(() => app.workspace.getLeaf(true).openFile(t.file)));
-    m.showAtMouseEvent(evt);
+    if (!phone) this.progress(status, t, thisKey);
+    status.onclick = (evt) => {
+      const m = new Menu();
+      this.topicItems(m, t);
+      m.showAtMouseEvent(evt);
+    };
   }
 }
 
@@ -662,6 +871,7 @@ class RevisionSettings extends PluginSettingTab {
     add("Notes subfolder", "Name of the folder inside each subject that holds the topic notes.", "notesFolder");
     add("Calendar note", "Note that stores holidays and tests. It is created the first time you add one.", "calendar");
     add("Weeks to show", "Number of week columns in the grid.", "weeksToShow", true);
+    add("Weeks to show on phone", "Number of week columns in the grid on a phone.", "weeksToShowPhone", true);
     add("Revision intervals", "Weeks between revisions, one value per stage, comma separated.", "ladder");
     add("Practice subject", "Subject folder that practice-page questions are filed under, for example maths.", "practiceSubject");
     add("Practice questions per week", "A topic is marked revised for a week once more than this many practice questions are imported for it that week.", "practiceThreshold", true);
@@ -710,6 +920,22 @@ function practiceNote(notes, topicId, map) {
   if (saved === "") return null;
   const guess = PRACTICE_GUESS[topicId];
   return notes.find((n) => n.basename === saved) || notes.find((n) => guess && n.basename.toLowerCase() === guess) || null;
+}
+
+function linkedPracticeTopics(ids, notes, map, paths) {
+  return ids.filter((id) => {
+    const n = practiceNote(notes, id, map);
+    return !!n && paths.has(n.path);
+  });
+}
+
+function updateBest(best, item) {
+  const b = best[item.t] || { pct: 0, run: 0, bestRun: 0 };
+  b.pct = Math.max(b.pct, Math.round((100 * item.g) / item.o));
+  b.run = item.g === item.o ? b.run + 1 : 0;
+  b.bestRun = Math.max(b.bestRun, b.run);
+  best[item.t] = b;
+  return b;
 }
 
 function latestRag(fm) {
@@ -828,6 +1054,10 @@ class PracticeView extends ItemView {
     this.plugin = plugin;
     this.MV = null;
     this.session = { n: 0, g: 0, o: 0 };
+    this.mode = "normal";
+    this.focus = null;
+    this.mistake = null;
+    this.challenge = false;
   }
 
   getViewType() {
@@ -858,6 +1088,28 @@ class PracticeView extends ItemView {
     this.diff = ["A", "A*", "Mixed"].includes(P.diff) ? P.diff : "Mixed";
     this.newQ();
     this.draw();
+    await this.applyFocus();
+  }
+
+  async applyFocus() {
+    const f = this.plugin.pendingFocus;
+    if (!f || !this.MV) return;
+    this.plugin.pendingFocus = null;
+    if (!(await this.flush())) return;
+    const ids = this.MV.TOPICS.map((t) => t.id);
+    this.focus = { ids: f.ids.filter((x) => ids.includes(x)), label: f.label };
+    this.mode = this.focus.ids.length ? "focus" : "normal";
+    this.newQ();
+    this.draw();
+    this.contentEl.scrollTop = 0;
+  }
+
+  async setMode(mode) {
+    if (!(await this.flush())) return;
+    this.mode = mode;
+    if (mode !== "focus") this.focus = null;
+    this.newQ();
+    this.draw();
   }
 
   async onClose() {
@@ -872,11 +1124,29 @@ class PracticeView extends ItemView {
 
   newQ() {
     const MV = this.MV;
-    let pool = MV.GENS.filter((g) => this.sel.includes(g.topic));
+    const mistakes = this.plugin.settings.practice.mistakes;
+    this.challenge = false;
+    this.mistake = null;
+    if (this.mode === "mistakes" && !mistakes.length) this.mode = "normal";
+    let pool;
+    if (this.mode === "mistakes") {
+      const recent = mistakes.slice(-20);
+      this.mistake = recent[Math.floor(Math.random() * recent.length)];
+      pool = MV.GENS.filter((g) => g.id === this.mistake.gid);
+      if (!pool.length) pool = MV.GENS.filter((g) => g.topic === this.mistake.t);
+    } else {
+      const sel = this.mode === "focus" && this.focus ? this.focus.ids : this.sel;
+      pool = MV.GENS.filter((g) => sel.includes(g.topic));
+    }
     if (!pool.length) pool = MV.GENS;
     let g = pool[Math.floor(Math.random() * pool.length)];
     if (pool.length > 1 && this.cur && g.id === this.cur.gid) g = pool[Math.floor(Math.random() * pool.length)];
-    const lvl = this.diff === "Mixed" ? (Math.random() < 0.5 ? "A" : "A*") : this.diff;
+    let lvl = this.diff === "Mixed" ? (Math.random() < 0.5 ? "A" : "A*") : this.diff;
+    if (this.mistake && ["A", "A*"].includes(this.mistake.lvl)) lvl = this.mistake.lvl;
+    else if (this.diff === "A" && this.mode !== "mistakes" && Math.random() < CHALLENGE_RATE) {
+      lvl = "A*";
+      this.challenge = true;
+    }
     this.cur = { gid: g.id, lvl, seed: 1 + Math.floor(Math.random() * 2e9) };
     this.ans = {};
     this.tick = {};
@@ -915,6 +1185,11 @@ class PracticeView extends ItemView {
       if (!(this.auto[i] || this.tick[k]) && x && (x.ty || x.nt)) e.push({ p: p.l, c: m.c, m: stripHtml(m.t), ty: x.ty || "", nt: (x.nt || "").trim() });
     }));
     const item = { k: `${this.cur.gid}:${this.cur.lvl}:${this.cur.seed}`, t: Q.topic, tn: this.topicName(Q.topic), q: Q.name, g: this.got(), o: Q.marks, d: Date.now(), e };
+    const P = this.plugin.settings.practice;
+    if (this.mistake && item.g === item.o) {
+      const i = P.mistakes.indexOf(this.mistake);
+      if (i >= 0) P.mistakes.splice(i, 1);
+    }
     const ok = await this.plugin.recordPractice([item], (id) => this.noteFor(id), this.plugin.settings.practiceSubject, this.plugin.settings.practice.sendHr !== false, true);
     if (ok) {
       this.saved = true;
@@ -965,6 +1240,12 @@ class PracticeView extends ItemView {
         this.draw();
       };
     }
+    const P = this.plugin.settings.practice;
+    if (P.mistakes.length || this.mode === "mistakes") {
+      const fix = lv.createEl("button", { text: `Fix mistakes (${P.mistakes.length})`, cls: "rt-p-chip rt-p-fix" });
+      fix.toggleClass("is-on", this.mode === "mistakes");
+      fix.onclick = () => this.setMode(this.mode === "mistakes" ? "normal" : "mistakes");
+    }
     const tally = lv.createSpan({ cls: "rt-p-muted rt-p-tally" });
     tally.setText(this.session.n ? `This session: ${this.session.n} question${this.session.n === 1 ? "" : "s"}, ${this.session.g}/${this.session.o} marks` : "Saved to your notes when you press Next");
 
@@ -982,6 +1263,7 @@ class PracticeView extends ItemView {
       const row = tp.createDiv({ cls: "rt-p-row" });
       const gl = row.createSpan({ text: g.name, cls: "rt-p-label rt-p-grp" });
       gl.onclick = async () => {
+        this.leaveFocus();
         this.sel = g.topics.map((t) => t.id);
         await this.savePrefs();
         this.redraw();
@@ -990,6 +1272,7 @@ class PracticeView extends ItemView {
         const b = row.createEl("button", { text: t.name, cls: "rt-p-chip" });
         b.toggleClass("is-on", this.sel.includes(t.id));
         b.onclick = async () => {
+          this.leaveFocus();
           const i = this.sel.indexOf(t.id);
           if (i >= 0) {
             if (this.sel.length > 1) this.sel.splice(i, 1);
@@ -1003,10 +1286,13 @@ class PracticeView extends ItemView {
     allRow.createSpan({ cls: "rt-p-label" });
     const all = allRow.createEl("button", { text: "All topics", cls: "rt-p-chip" });
     all.onclick = async () => {
+      this.leaveFocus();
       this.sel = MV.TOPICS.map((t) => t.id);
       await this.savePrefs();
       this.redraw();
     };
+
+    this.banner(wrap);
 
     const grid = wrap.createDiv({ cls: "rt-p-grid" });
     const card = grid.createDiv({ cls: "rt-p-card" });
@@ -1014,6 +1300,7 @@ class PracticeView extends ItemView {
     head.createEl("b", { text: this.topicName(Q.topic) });
     head.createSpan({ text: Q.name });
     head.createSpan({ text: Q.lvl, cls: "rt-p-tag" + (Q.lvl === "A*" ? " is-star" : "") });
+    if (this.challenge) head.createSpan({ text: "Challenge", cls: "rt-p-tag is-challenge", attr: { title: "An A* question mixed into A-level practice" } });
     head.createSpan({ text: `${Q.marks} marks` });
 
     const { src, notes } = this.plugin.practiceNotes();
@@ -1029,7 +1316,15 @@ class PracticeView extends ItemView {
         const f = notes.find((n) => n.path === v);
         this.plugin.settings.practice.map[Q.topic] = f ? f.basename : "";
         await this.plugin.saveData(this.plugin.settings);
+        this.redraw();
       });
+      if (cur) {
+        const prog = this.plugin.practiceProgress(cur, fmt(thisMonday()));
+        const done = prog.count >= prog.goal;
+        const g = fileRow.createSpan({ cls: done ? "rt-p-goal is-done" : "rt-p-goal" });
+        g.setText(done ? `\u2713 ${cur.basename} revised this week` : `${prog.count}/${prog.goal} this week`);
+        g.setAttr("title", `After ${prog.goal} practice questions in a week, the week is logged as revised on ${cur.basename}`);
+      }
     } else {
       fileRow.createSpan({ text: `No subject folder "${this.plugin.settings.practiceSubject}" found; check the Practice subject setting.`, cls: "rt-p-muted" });
     }
@@ -1050,7 +1345,7 @@ class PracticeView extends ItemView {
     Q.parts.forEach((p, i) => {
       h += `<div class="rt-p-part"><div class="rt-p-pl">(${p.l})</div><div class="rt-p-pt"><span>${p.t}</span><span class="rt-p-pm">[${p.m}]</span></div>`;
       if (p.ans.k === "self") h += '<div class="rt-p-ans"><span class="rt-p-muted">Write your answer on paper, then Check to self-mark.</span></div>';
-      else h += `<div class="rt-p-ans"><input data-i="${i}" type="text" autocomplete="off" spellcheck="false" placeholder="${escHtml(p.ph || "answer")}" value="${escHtml(this.ans[i] || "")}"${this.checked ? " disabled" : ""}>${p.u ? `<span class="rt-p-muted">${p.u}</span>` : ""}</div>`;
+      else h += `<div class="rt-p-ans"><input data-i="${i}" type="text" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" enterkeyhint="next" placeholder="${escHtml(p.ph || "answer")}" value="${escHtml(this.ans[i] || "")}"${this.checked ? " disabled" : ""}>${p.u ? `<span class="rt-p-muted">${p.u}</span>` : ""}</div>`;
       if (this.checked) {
         const r = this.res[i];
         let m;
@@ -1064,7 +1359,7 @@ class PracticeView extends ItemView {
     });
     h += "</div>";
     card.createDiv().innerHTML = h;
-    const btns = card.createDiv({ cls: "rt-p-btns" });
+    const btns = isPhone() ? wrap.createDiv({ cls: "rt-p-btns rt-p-btns-fixed" }) : card.createDiv({ cls: "rt-p-btns" });
     const chk = btns.createEl("button", { text: "Check", cls: "mod-cta" });
     chk.disabled = this.checked;
     chk.onclick = () => this.check();
@@ -1086,6 +1381,7 @@ class PracticeView extends ItemView {
       side.createEl("p", { text: "Appears after you check, with a tick-box for every M, A and B mark. For any mark you lose you can note why.", cls: "rt-p-muted" });
     } else {
       side.createEl("h4", { text: `Mark scheme · ${this.got()} / ${Q.marks}` });
+      this.best(side);
       const sp = Q.sol.match(/<p>[\s\S]*?<\/p>/g) || [];
       let s = "";
       Q.parts.forEach((p, i) => {
@@ -1110,6 +1406,47 @@ class PracticeView extends ItemView {
       side.createEl("p", { text: "Tick each mark you earned. A correct final answer scores full marks; otherwise method marks need to be seen in your working.", cls: "rt-p-muted" });
     }
     this.wire(card, side);
+  }
+
+  leaveFocus() {
+    if (this.mode === "focus") {
+      this.mode = "normal";
+      this.focus = null;
+    }
+  }
+
+  banner(wrap) {
+    if (this.mode === "focus" && this.focus) {
+      const b = wrap.createDiv({ cls: "rt-p-banner" });
+      b.createSpan({ text: `Revising ${this.focus.label}: ${this.focus.ids.map((id) => this.topicName(id)).join(", ")}` });
+      const x = b.createEl("button", { text: "Back to my topics" });
+      x.onclick = () => this.setMode("normal");
+    } else if (this.mode === "mistakes" && this.mistake) {
+      const m = this.mistake;
+      const b = wrap.createDiv({ cls: "rt-p-banner is-fix" });
+      const why = (ETYPE_LABELS.find((t) => t[0] === m.ty) || [null, ""])[1];
+      const when = m.d ? shortDate(new Date(m.d)) : "earlier";
+      let text = `On ${when} you lost ${m.c || "a mark"}${m.p ? ` in part (${m.p})` : ""} of ${m.q || m.tn}`;
+      if (why) text += `: ${why.toLowerCase()}`;
+      b.createSpan({ text: text + "." });
+      if (m.nt) b.createEl("i", { text: ` Your note: \u201c${m.nt}\u201d` });
+      b.createSpan({ cls: "rt-p-muted", text: " Get full marks on this one to clear it." });
+    }
+  }
+
+  best(side) {
+    const Q = this.Q;
+    const b = this.plugin.settings.practice.best[Q.topic];
+    const pct = Math.round((100 * this.got()) / Q.marks);
+    const el = side.createDiv({ cls: "rt-p-best" });
+    if (!b) el.setText(`Score: ${pct}%. Your first result on ${this.topicName(Q.topic)} sets your best.`);
+    else if (pct > b.pct) {
+      el.addClass("is-new");
+      el.setText(`New best on ${this.topicName(Q.topic)}: ${pct}% (was ${b.pct}%)`);
+    } else {
+      const run = this.got() === Q.marks ? b.run + 1 : 0;
+      el.setText(`Your best: ${b.pct}% \u00b7 longest full-mark run ${Math.max(b.bestRun, run)}` + (run > 1 ? ` \u00b7 current run ${run}` : ""));
+    }
   }
 
   wire(card, side) {
@@ -1166,7 +1503,9 @@ class RevisionTrackerPlugin extends Plugin {
   async onload() {
     this.settings = Object.assign({}, DEFAULTS, await this.loadData());
     this.collapsed = new Set();
-    this.settings.practice = Object.assign({ map: {}, counts: {}, seen: [] }, this.settings.practice);
+    this.editWeeks = false;
+    this.pendingFocus = null;
+    this.settings.practice = Object.assign({ map: {}, counts: {}, seen: [], best: {}, mistakes: [] }, this.settings.practice);
     this.registerView(VIEW_TYPE, (leaf) => new TrackerView(leaf, this));
     this.registerView(PRACTICE_VIEW, (leaf) => new PracticeView(leaf, this));
     this.addCommand({ id: "open-practice", name: "Open practice", callback: () => this.openPractice() });
@@ -1232,14 +1571,59 @@ class RevisionTrackerPlugin extends Plugin {
     new PracticeModal(this, items, notes, src.name).open();
   }
 
-  async openPractice() {
+  async openPractice(focus) {
     const { workspace } = this.app;
+    if (focus) this.pendingFocus = focus;
     let leaf = workspace.getLeavesOfType(PRACTICE_VIEW)[0];
     if (!leaf) {
       leaf = workspace.getLeaf("tab");
       await leaf.setViewState({ type: PRACTICE_VIEW, active: true });
     }
     workspace.revealLeaf(leaf);
+    if (leaf.view instanceof PracticeView && leaf.view.MV) await leaf.view.applyFocus();
+  }
+
+  async practiseTopics(topics, label) {
+    const MV = await this.loadPracticeCore();
+    if (!MV) return;
+    const { src, notes } = this.practiceNotes();
+    const paths = new Set(topics.filter((t) => src && t.file.path.startsWith(src.prefix)).map((t) => t.file.path));
+    const ids = linkedPracticeTopics(MV.TOPICS.map((x) => x.id), notes, this.settings.practice.map, paths);
+    if (!ids.length) {
+      new Notice(`Revision Tracker: none of these topics is linked to a practice topic yet. Link them with "Counts towards" in the practice tab.`);
+      return;
+    }
+    await this.openPractice({ ids, label });
+  }
+
+  reviseDue() {
+    const due = this.dueSummary().topics.map((x) => x.topic);
+    if (!due.length) {
+      new Notice("Revision Tracker: nothing is due this week");
+      return;
+    }
+    return this.practiseTopics(due, "due topics");
+  }
+
+  dueSummary() {
+    const thisWeek = thisMonday();
+    const all = this.collect(thisWeek).flatMap((g) => g.topics);
+    const topics = all
+      .filter((t) => t.sched.state === "scheduled" && t.sched.offset <= 0)
+      .sort((a, b) => a.sched.offset - b.sched.offset)
+      .map((t) => ({ topic: t, title: t.title, subject: t.subject, path: t.file.path, weeksOverdue: -t.sched.offset }));
+    return {
+      overdue: topics.filter((x) => x.weeksOverdue > 0).length,
+      due: topics.length,
+      streak: weekStreak(revisionWeeks(all), this.calendar().holidays, thisWeek).weeks,
+      topics,
+    };
+  }
+
+  practiceProgress(file, key) {
+    const counts = this.settings.practice.counts[file.path];
+    const goal = (Number(this.settings.practiceThreshold) || 10) + 1;
+    return { count: (counts && counts[key]) || 0, goal };
   }
 
   async loadPracticeCore() {
@@ -1304,6 +1688,15 @@ class RevisionTrackerPlugin extends Plugin {
     }
 
     const P = this.settings.practice;
+    for (const it of items) {
+      updateBest(P.best, it);
+      const gid = String(it.k).split(":")[0];
+      const lvl = String(it.k).split(":")[1];
+      for (const e of it.e) {
+        if (e.ty || e.nt) P.mistakes.push({ t: it.t, tn: it.tn, gid, lvl, q: it.q, p: e.p, c: e.c, m: e.m, ty: e.ty, nt: e.nt, d: it.d });
+      }
+    }
+    if (P.mistakes.length > 300) P.mistakes = P.mistakes.slice(-300);
     const touched = new Map();
     for (const it of items) {
       const f = noteFor(it.t);
@@ -1421,4 +1814,4 @@ class RevisionTrackerPlugin extends Plugin {
 }
 
 module.exports = RevisionTrackerPlugin;
-module.exports.lib = { decodePractice, practiceNote, parseCalendar, toggleHoliday, addTest, dropTest, testString, isHidden, arrange, statusGroup, parseTeach, parseRev, weekSet, encodeTeach, schedule, toggleWeek, addRev, dropRev, mondayOf, parseLadder, fmt, addWeeks };
+module.exports.lib = { decodePractice, practiceNote, linkedPracticeTopics, updateBest, revisionWeeks, weekStreak, ragSummary, movedToGreen, examInfo, statusLabel, parseCalendar, toggleHoliday, addTest, dropTest, testString, isHidden, arrange, statusGroup, parseTeach, parseRev, weekSet, encodeTeach, schedule, toggleWeek, addRev, dropRev, mondayOf, parseLadder, fmt, addWeeks };
