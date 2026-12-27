@@ -994,3 +994,26 @@ button.rt-p-chip.rt-p-fix:not(.is-on) {
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
+
+.rt-insight.is-clickable {
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+
+.rt-p-timer {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-semibold, 600);
+  color: var(--text-normal);
+}
+
+.rt-p-timer.is-over,
+.rt-p-time.is-over {
+  color: var(--color-red);
+}
+
+.rt-p-time {
+  margin-bottom: var(--size-4-2, 0.5rem);
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}

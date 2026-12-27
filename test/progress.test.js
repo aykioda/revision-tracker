@@ -76,3 +76,33 @@ test("updateBest tracks best score and full-mark runs", () => {
   assert.deepEqual(go(4, 4), { pct: 100, run: 2, bestRun: 2 });
   assert.deepEqual(go(1, 4), { pct: 100, run: 0, bestRun: 2 });
 });
+
+test("redo gap is clamped to 1 to 28 days", () => {
+  const DAY = 86400000;
+  assert.equal(L.redoGap(7), 7 * DAY);
+  assert.equal(L.redoGap(""), 7 * DAY);
+  assert.equal(L.redoGap(0.2), DAY);
+  assert.equal(L.redoGap(60), 28 * DAY);
+  assert.equal(L.redoGap(1), DAY);
+});
+
+test("dueMistakes only offers mistakes past their redo date, oldest first", () => {
+  const DAY = 86400000;
+  const now = Date.UTC(2026, 11, 27);
+  const gap = L.redoGap(7);
+  const old = { q: "old", d: now - 10 * DAY };
+  const fresh = { q: "fresh", d: now - 2 * DAY };
+  const rescheduled = { q: "again", d: now - 20 * DAY, due: now + 3 * DAY };
+  const older = { q: "older", d: now - 12 * DAY };
+  const list = [old, fresh, rescheduled, older];
+  assert.deepEqual(L.dueMistakes(list, now, gap).map((m) => m.q), ["older", "old"]);
+  assert.equal(L.nextRedo(list, now, gap), now + 3 * DAY);
+  assert.equal(L.nextRedo([old], now, gap), null);
+  assert.equal(L.mistakeDueAt(fresh, gap), fresh.d + 7 * DAY);
+});
+
+test("clock formats seconds as minutes and seconds", () => {
+  assert.equal(L.clock(0), "0:00");
+  assert.equal(L.clock(75.9), "1:15");
+  assert.equal(L.clock(660), "11:00");
+});

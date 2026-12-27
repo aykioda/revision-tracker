@@ -76,6 +76,7 @@ A line above the tracker shows:
 
 - **Streak:** weeks in a row with at least one revision logged, including revisions logged automatically from practice. Holiday weeks are skipped and never break a streak. If this week has no revision yet, it reminds you to revise to keep the streak.
 - **Exam countdown:** when an exam date is set, the weeks left and how many finished topics have never been revised. Hover to see which.
+- **Redos due:** how many mistakes are ready to redo. Click it to start them.
 - **Moved to green:** topics whose rating turned green this week.
 
 **Revise due** above the tracker opens the practice tab on the practice topics linked to every due or overdue note, with a banner and a **Back to my topics** button. **Practise this topic** in a topic's menu does the same for one topic. A topic is linked when its practice questions count towards that note (see **Counts towards** below).
@@ -153,7 +154,8 @@ Run **Open practice** (or click the pencil ribbon icon) to practise in a main ta
 - **Counts towards maths note** picks the topic note a practice topic is filed under, and is remembered per practice topic. Choose **Do not track** to leave the note alone.
 - After **Check**, tick the marks you earned. Under any lost mark you can pick an error type and add a note. The mark scheme also shows your best score on the topic, your longest run of full marks, and **New best** when you beat it.
 - Beside the note choice, `7/11 this week` shows progress towards the weekly rule for that note.
-- **Fix mistakes** appears once you have lost marks with a reason or note. It serves questions of the same kind again, with a banner reminding you what went wrong last time. Getting full marks clears that mistake.
+- **Timed** (on by default) counts down from the question's time, 1.2 minutes per mark, which is the pace of the real exam. When time runs out the timer turns red and keeps counting rather than stopping you. If you finish over time, every lost mark is set to **Timing**; change any that had another cause. Time taken is saved with each question, and the session total is shown at the top.
+- **Redo due:** every lost mark you give a reason or note for becomes a mistake to redo after the **Redo gap** (7 days by default). Once it is due, **Redo due** serves a question of the same kind with new numbers, oldest first, and a banner shows what went wrong last time. Full marks clears the mistake. Otherwise it comes back after another gap; if you log new reasons, they replace the old entry. Until a redo is due, the top row shows how many are waiting and when the next one is.
 - At level **A**, about one question in eight is an A* question marked **Challenge**.
 - The question is saved when you press **Next question** (or close the tab): marks and errors go to Habit Radar (untick **Log to Habit Radar** to skip), and the question counts towards the weekly rule below.
 
@@ -168,13 +170,14 @@ A dialog then lists the practice topics from the session. Pick the note each one
 - **Habit Radar:** if the plugin is enabled, the marks scored and completed go to today's revision score (when Habit Radar's revision score is switched on) and every error noted is added to that subject's `error log.md`, using Habit Radar's own table and mistake types.
 - **Weekly rule:** when more than 10 practice questions have been imported for a topic in one week, that week is logged as revised on the topic, using the topic's latest RAG rating (the default rating setting if it has none). A week that already has a revision entry is left alone.
 - **No double counting:** each question is remembered once imported, so sending an enlarged log again only adds the new questions.
-- **For other plugins:** `app.plugins.plugins["revision-tracker"].dueSummary()` returns `{ due, overdue, streak, topics }`, where each topic has `title`, `subject`, `path` and `weeksOverdue`. Habit Radar can use it to show what is due.
+- **For other plugins:** `app.plugins.plugins["revision-tracker"].dueSummary()` returns `{ due, overdue, redos, streak, topics }`, where each topic has `title`, `subject`, `path` and `weeksOverdue`. Habit Radar can use it to show what is due.
 
 | Setting | Default | Description |
 |---|---|---|
 | Practice subject | `maths` | Subject folder the practice questions are filed under. |
 | Practice questions per week | `10` | Imported questions needed (more than this) before the week counts as revised. |
 | Default practice rating | `A` | Rating used when a topic has no revision rating yet. |
+| Redo gap (days) | `7` | Days before a mistake comes back to redo, from 1 to 28. |
 
 ## Notes
 

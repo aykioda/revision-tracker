@@ -15,7 +15,7 @@ const {
 
 const DAY = 86400000;
 const VIEW_TYPE = "revision-tracker-view";
-const DEFAULTS = { subjects: "", notesFolder: "notes", weeksToShow: 20, ladder: "1,2,4,8,12", examDate: "", calendar: "Revision calendar.md", groupBy: "subject", sortBy: "name", sortDesc: false, weeksToShowPhone: 8, view: "grid", viewPhone: "list", practiceSubject: "maths", practiceThreshold: 10, practiceRag: "A" };
+const DEFAULTS = { subjects: "", notesFolder: "notes", weeksToShow: 20, ladder: "1,2,4,8,12", examDate: "", calendar: "Revision calendar.md", groupBy: "subject", sortBy: "name", sortDesc: false, weeksToShowPhone: 8, view: "grid", viewPhone: "list", practiceSubject: "maths", practiceThreshold: 10, practiceRag: "A", redoDays: 7 };
 const STATUS_ORDER = ["Overdue", "Due this week", "Upcoming", "Teaching", "Not started"];
 const STATUS_COLOR = {
   Overdue: "var(--color-red)",
@@ -670,6 +670,15 @@ class TrackerView extends ItemView {
       item("graduation-cap", n ? `${t} \u00b7 ${n} topic${n === 1 ? "" : "s"} not yet revised` : t, n ? ex.neverRevised.map((x) => x.title).join("\n") : "", n ? "is-warn" : "");
     }
 
+    const P = plugin.settings.practice;
+    const gap = redoGap(plugin.settings.redoDays);
+    const redos = dueMistakes(P.mistakes, Date.now(), gap).length;
+    if (redos) {
+      const el = item("rotate-ccw", `${redos} redo${redos === 1 ? "" : "s"} due`, "Questions you lost marks on, ready to redo. Click to start.", "is-warn");
+      el.addClass("is-clickable");
+      el.onclick = () => plugin.openPractice({ mode: "mistakes", ids: [], label: "redos" });
+    }
+
     const green = movedToGreen(all, fmt(thisWeek));
     if (green.length) item("trending-up", `Moved to green: ${green.map((x) => x.title).join(", ")}`, "", "is-good");
   }
@@ -875,6 +884,7 @@ class RevisionSettings extends PluginSettingTab {
     add("Revision intervals", "Weeks between revisions, one value per stage, comma separated.", "ladder");
     add("Practice subject", "Subject folder that practice-page questions are filed under, for example maths.", "practiceSubject");
     add("Practice questions per week", "A topic is marked revised for a week once more than this many practice questions are imported for it that week.", "practiceThreshold", true);
+    add("Redo gap (days)", "How long after a mistake its question comes back in Redo due, from 1 to 28 days. A failed redo comes back after the same gap.", "redoDays", true);
     add("Default practice rating", "R, A or G. Used for the automatic revision when the topic has no rating yet; otherwise its latest rating is reused.", "practiceRag");
     add("Exam date", "Optional, YYYY-MM-DD. No revision is scheduled later than the week before.", "examDate");
   }
@@ -928,6 +938,25 @@ function linkedPracticeTopics(ids, notes, map, paths) {
     return !!n && paths.has(n.path);
   });
 }
+
+function redoGap(days) {
+  return Math.max(1, Math.min(28, Math.round(Number(days) || 7))) * DAY;
+}
+
+function mistakeDueAt(m, gap) {
+  return m.due != null ? m.due : (m.d || 0) + gap;
+}
+
+function dueMistakes(list, now, gap) {
+  return list.filter((m) => mistakeDueAt(m, gap) <= now).sort((a, b) => mistakeDueAt(a, gap) - mistakeDueAt(b, gap));
+}
+
+function nextRedo(list, now, gap) {
+  const later = list.map((m) => mistakeDueAt(m, gap)).filter((t) => t > now);
+  return later.length ? Math.min(...later) : null;
+}
+
+const clock = (secs) => `${Math.floor(secs / 60)}:${pad(Math.floor(secs % 60))}`;
 
 function updateBest(best, item) {
   const b = best[item.t] || { pct: 0, run: 0, bestRun: 0 };
@@ -1088,6 +1117,7 @@ class PracticeView extends ItemView {
     this.diff = ["A", "A*", "Mixed"].includes(P.diff) ? P.diff : "Mixed";
     this.newQ();
     this.draw();
+    this.registerInterval(window.setInterval(() => this.tickTimer(), 1000));
     await this.applyFocus();
   }
 
@@ -1097,8 +1127,8 @@ class PracticeView extends ItemView {
     this.plugin.pendingFocus = null;
     if (!(await this.flush())) return;
     const ids = this.MV.TOPICS.map((t) => t.id);
-    this.focus = { ids: f.ids.filter((x) => ids.includes(x)), label: f.label };
-    this.mode = this.focus.ids.length ? "focus" : "normal";
+    this.focus = { ids: (f.ids || []).filter((x) => ids.includes(x)), label: f.label };
+    this.mode = f.mode === "mistakes" ? "mistakes" : this.focus.ids.length ? "focus" : "normal";
     this.newQ();
     this.draw();
     this.contentEl.scrollTop = 0;
@@ -1124,14 +1154,16 @@ class PracticeView extends ItemView {
 
   newQ() {
     const MV = this.MV;
-    const mistakes = this.plugin.settings.practice.mistakes;
+    const mistakes = dueMistakes(this.plugin.settings.practice.mistakes, Date.now(), redoGap(this.plugin.settings.redoDays));
     this.challenge = false;
     this.mistake = null;
+    this.started = Date.now();
+    this.elapsed = null;
+    this.overtime = false;
     if (this.mode === "mistakes" && !mistakes.length) this.mode = "normal";
     let pool;
     if (this.mode === "mistakes") {
-      const recent = mistakes.slice(-20);
-      this.mistake = recent[Math.floor(Math.random() * recent.length)];
+      this.mistake = mistakes[0];
       pool = MV.GENS.filter((g) => g.id === this.mistake.gid);
       if (!pool.length) pool = MV.GENS.filter((g) => g.topic === this.mistake.t);
     } else {
@@ -1184,11 +1216,14 @@ class PracticeView extends ItemView {
       const x = this.err[k];
       if (!(this.auto[i] || this.tick[k]) && x && (x.ty || x.nt)) e.push({ p: p.l, c: m.c, m: stripHtml(m.t), ty: x.ty || "", nt: (x.nt || "").trim() });
     }));
-    const item = { k: `${this.cur.gid}:${this.cur.lvl}:${this.cur.seed}`, t: Q.topic, tn: this.topicName(Q.topic), q: Q.name, g: this.got(), o: Q.marks, d: Date.now(), e };
+    const item = { k: `${this.cur.gid}:${this.cur.lvl}:${this.cur.seed}`, t: Q.topic, tn: this.topicName(Q.topic), q: Q.name, g: this.got(), o: Q.marks, d: Date.now(), s: Math.round(this.elapsed || 0), lim: Q.time * 60, e };
     const P = this.plugin.settings.practice;
-    if (this.mistake && item.g === item.o) {
+    if (this.mistake) {
       const i = P.mistakes.indexOf(this.mistake);
       if (i >= 0) P.mistakes.splice(i, 1);
+      if (item.g < item.o && !e.length) {
+        P.mistakes.push(Object.assign({}, this.mistake, { due: Date.now() + redoGap(this.plugin.settings.redoDays), tries: (this.mistake.tries || 0) + 1 }));
+      }
     }
     const ok = await this.plugin.recordPractice([item], (id) => this.noteFor(id), this.plugin.settings.practiceSubject, this.plugin.settings.practice.sendHr !== false, true);
     if (ok) {
@@ -1196,11 +1231,14 @@ class PracticeView extends ItemView {
       this.session.n++;
       this.session.g += item.g;
       this.session.o += item.o;
+      this.session.s = (this.session.s || 0) + item.s;
     }
     return ok;
   }
 
   check() {
+    this.elapsed = (Date.now() - this.started) / 1000;
+    this.overtime = this.elapsed > this.Q.time * 60;
     this.res = {};
     this.auto = {};
     this.Q.parts.forEach((p, i) => {
@@ -1208,6 +1246,15 @@ class PracticeView extends ItemView {
       this.res[i] = r;
       if (r && r.ok === true) this.auto[i] = true;
     });
+    if (this.overtime && this.timed()) {
+      this.Q.parts.forEach((p, i) => {
+        if (this.auto[i]) return;
+        p.ms.forEach((_, j) => {
+          const x = (this.err[`${i}.${j}`] = this.err[`${i}.${j}`] || {});
+          if (!x.ty) x.ty = "timing";
+        });
+      });
+    }
     this.checked = true;
     this.draw();
   }
@@ -1241,13 +1288,25 @@ class PracticeView extends ItemView {
       };
     }
     const P = this.plugin.settings.practice;
-    if (P.mistakes.length || this.mode === "mistakes") {
-      const fix = lv.createEl("button", { text: `Fix mistakes (${P.mistakes.length})`, cls: "rt-p-chip rt-p-fix" });
+    const timedChip = lv.createEl("button", { text: "Timed", cls: "rt-p-chip", attr: { title: "Count down from the question's time: 1.2 minutes per mark, the pace of the real exam" } });
+    timedChip.toggleClass("is-on", this.timed());
+    timedChip.onclick = async () => {
+      P.timed = !this.timed();
+      await this.plugin.saveData(this.plugin.settings);
+      this.redraw();
+    };
+    const gap = redoGap(this.plugin.settings.redoDays);
+    const dueN = dueMistakes(P.mistakes, Date.now(), gap).length;
+    if (dueN || this.mode === "mistakes") {
+      const fix = lv.createEl("button", { text: `Redo due (${dueN})`, cls: "rt-p-chip rt-p-fix" });
       fix.toggleClass("is-on", this.mode === "mistakes");
       fix.onclick = () => this.setMode(this.mode === "mistakes" ? "normal" : "mistakes");
+    } else if (P.mistakes.length) {
+      const next = nextRedo(P.mistakes, Date.now(), gap);
+      lv.createSpan({ cls: "rt-p-muted", text: `${P.mistakes.length} mistake${P.mistakes.length === 1 ? "" : "s"} to redo` + (next ? `, next on ${shortDate(new Date(next))}` : "") });
     }
     const tally = lv.createSpan({ cls: "rt-p-muted rt-p-tally" });
-    tally.setText(this.session.n ? `This session: ${this.session.n} question${this.session.n === 1 ? "" : "s"}, ${this.session.g}/${this.session.o} marks` : "Saved to your notes when you press Next");
+    tally.setText(this.session.n ? `This session: ${this.session.n} question${this.session.n === 1 ? "" : "s"}, ${this.session.g}/${this.session.o} marks, ${Math.round((this.session.s || 0) / 60)} min` : "Saved to your notes when you press Next");
 
     const groups = [];
     for (const t of MV.TOPICS) {
@@ -1301,7 +1360,12 @@ class PracticeView extends ItemView {
     head.createSpan({ text: Q.name });
     head.createSpan({ text: Q.lvl, cls: "rt-p-tag" + (Q.lvl === "A*" ? " is-star" : "") });
     if (this.challenge) head.createSpan({ text: "Challenge", cls: "rt-p-tag is-challenge", attr: { title: "An A* question mixed into A-level practice" } });
-    head.createSpan({ text: `${Q.marks} marks` });
+    head.createSpan({ text: `${Q.marks} marks \u00b7 ${Q.time} min` });
+    this.timerEl = null;
+    if (this.timed() && !this.checked) {
+      this.timerEl = head.createSpan({ cls: "rt-p-timer" });
+      this.tickTimer();
+    }
 
     const { src, notes } = this.plugin.practiceNotes();
     const fileRow = card.createDiv({ cls: "rt-p-file" });
@@ -1382,6 +1446,12 @@ class PracticeView extends ItemView {
     } else {
       side.createEl("h4", { text: `Mark scheme · ${this.got()} / ${Q.marks}` });
       this.best(side);
+      if (this.elapsed != null) {
+        const lim = Q.time * 60;
+        const t = side.createDiv({ cls: this.overtime ? "rt-p-time is-over" : "rt-p-time" });
+        if (!this.overtime) t.setText(`Time: ${clock(this.elapsed)} of ${clock(lim)}`);
+        else t.setText(`Time: ${clock(this.elapsed)}, ${clock(this.elapsed - lim)} over the ${Q.time} minutes.` + (this.timed() && this.got() < Q.marks ? " Lost marks are set to Timing; change any that had another cause." : ""));
+      }
       const sp = Q.sol.match(/<p>[\s\S]*?<\/p>/g) || [];
       let s = "";
       Q.parts.forEach((p, i) => {
@@ -1408,6 +1478,20 @@ class PracticeView extends ItemView {
     this.wire(card, side);
   }
 
+  timed() {
+    return this.plugin.settings.practice.timed !== false;
+  }
+
+  tickTimer() {
+    const el = this.timerEl;
+    if (!el || !el.isConnected || this.checked || !this.Q) return;
+    const lim = this.Q.time * 60;
+    const secs = (Date.now() - this.started) / 1000;
+    const over = secs > lim;
+    el.setText(over ? `+${clock(secs - lim)} over` : `${clock(lim - secs)} left`);
+    el.toggleClass("is-over", over);
+  }
+
   leaveFocus() {
     if (this.mode === "focus") {
       this.mode = "normal";
@@ -1426,11 +1510,11 @@ class PracticeView extends ItemView {
       const b = wrap.createDiv({ cls: "rt-p-banner is-fix" });
       const why = (ETYPE_LABELS.find((t) => t[0] === m.ty) || [null, ""])[1];
       const when = m.d ? shortDate(new Date(m.d)) : "earlier";
-      let text = `On ${when} you lost ${m.c || "a mark"}${m.p ? ` in part (${m.p})` : ""} of ${m.q || m.tn}`;
+      let text = `Redo${m.tries ? ` (attempt ${m.tries + 1})` : ""}: on ${when} you lost ${m.c || "a mark"}${m.p ? ` in part (${m.p})` : ""} of ${m.q || m.tn}`;
       if (why) text += `: ${why.toLowerCase()}`;
       b.createSpan({ text: text + "." });
       if (m.nt) b.createEl("i", { text: ` Your note: \u201c${m.nt}\u201d` });
-      b.createSpan({ cls: "rt-p-muted", text: " Get full marks on this one to clear it." });
+      b.createSpan({ cls: "rt-p-muted", text: ` Get full marks to clear it; otherwise it comes back in ${Math.round(redoGap(this.plugin.settings.redoDays) / DAY)} days.` });
     }
   }
 
@@ -1615,6 +1699,7 @@ class RevisionTrackerPlugin extends Plugin {
     return {
       overdue: topics.filter((x) => x.weeksOverdue > 0).length,
       due: topics.length,
+      redos: dueMistakes(this.settings.practice.mistakes, Date.now(), redoGap(this.settings.redoDays)).length,
       streak: weekStreak(revisionWeeks(all), this.calendar().holidays, thisWeek).weeks,
       topics,
     };
@@ -1693,7 +1778,7 @@ class RevisionTrackerPlugin extends Plugin {
       const gid = String(it.k).split(":")[0];
       const lvl = String(it.k).split(":")[1];
       for (const e of it.e) {
-        if (e.ty || e.nt) P.mistakes.push({ t: it.t, tn: it.tn, gid, lvl, q: it.q, p: e.p, c: e.c, m: e.m, ty: e.ty, nt: e.nt, d: it.d });
+        if (e.ty || e.nt) P.mistakes.push({ t: it.t, tn: it.tn, gid, lvl, q: it.q, p: e.p, c: e.c, m: e.m, ty: e.ty, nt: e.nt, d: it.d, due: it.d + redoGap(this.settings.redoDays) });
       }
     }
     if (P.mistakes.length > 300) P.mistakes = P.mistakes.slice(-300);
@@ -1814,4 +1899,4 @@ class RevisionTrackerPlugin extends Plugin {
 }
 
 module.exports = RevisionTrackerPlugin;
-module.exports.lib = { decodePractice, practiceNote, linkedPracticeTopics, updateBest, revisionWeeks, weekStreak, ragSummary, movedToGreen, examInfo, statusLabel, parseCalendar, toggleHoliday, addTest, dropTest, testString, isHidden, arrange, statusGroup, parseTeach, parseRev, weekSet, encodeTeach, schedule, toggleWeek, addRev, dropRev, mondayOf, parseLadder, fmt, addWeeks };
+module.exports.lib = { redoGap, mistakeDueAt, dueMistakes, nextRedo, clock, decodePractice, practiceNote, linkedPracticeTopics, updateBest, revisionWeeks, weekStreak, ragSummary, movedToGreen, examInfo, statusLabel, parseCalendar, toggleHoliday, addTest, dropTest, testString, isHidden, arrange, statusGroup, parseTeach, parseRev, weekSet, encodeTeach, schedule, toggleWeek, addRev, dropRev, mondayOf, parseLadder, fmt, addWeeks };
